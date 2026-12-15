@@ -74,10 +74,10 @@ interface RaceResultsScreenProps extends ResultsScreenProps {
   onSendMessage: (text: string) => void;
 }
 
-function renderTitleIcon(iconKey?: string) {
+function renderTitleIcon(iconKey?: string, accentRgb = '34, 211, 238') {
   switch (iconKey) {
     case 'alert-triangle': return <AlertTriangle size={12} className="text-amber-400 shrink-0" />;
-    case 'sparkles': return <Sparkles size={12} className="text-cyan-400 shrink-0" />;
+    case 'sparkles': return <Sparkles size={12} className="shrink-0" style={{ color: `rgb(${accentRgb})` }} />;
     case 'delete': return <Delete size={12} className="text-zinc-400 shrink-0" />;
     case 'shield': return <Shield size={12} className="text-emerald-400 shrink-0" />;
     case 'anchor': return <Anchor size={12} className="text-blue-400 shrink-0" />;
@@ -85,7 +85,7 @@ function renderTitleIcon(iconKey?: string) {
     case 'zap': return <Zap size={12} className="text-amber-400 shrink-0" />;
     case 'activity': return <Activity size={12} className="text-pink-400 shrink-0" />;
     case 'wifi-off': return <WifiOff size={12} className="text-zinc-500 shrink-0" />;
-    case 'timer': return <Timer size={12} className="text-cyan-400 shrink-0" />;
+    case 'timer': return <Timer size={12} className="shrink-0" style={{ color: `rgb(${accentRgb})` }} />;
     case 'crosshair': return <Crosshair size={12} className="text-emerald-400 shrink-0" />;
     case 'flag':
     default: return <Flag size={12} className="text-zinc-400 shrink-0" />;
@@ -120,18 +120,43 @@ export function RaceResultsScreen({
   ...resultsProps
 }: RaceResultsScreenProps) {
   // Presence deletes a racer the moment their tab closes, which used to wipe
-  // their card â€” and their result â€” off this screen mid-celebration. Keep an
+  // their card — and their result — off this screen mid-celebration. Keep an
   // additive snapshot of everyone who was ever in the race instead.
-  const rosterRef = useRef<Map<string, RacerState>>(new Map());
+  const [savedRoster, setSavedRoster] = useState<{ raceKey: string | null; map: Record<string, RacerState> }>(() => {
+    const initial: Record<string, RacerState> = {};
+    for (const p of players) initial[p.id] = p;
+    return { raceKey: raceId ?? null, map: initial };
+  });
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSavedRoster(prev => {
+      const currentKey = raceId ?? null;
+      const base: Record<string, RacerState> = prev.raceKey === currentKey ? { ...prev.map } : {};
+      let changed = prev.raceKey !== currentKey;
+      for (const p of players) {
+        const existing = base[p.id];
+        const next = existing?.finished && !p.finished ? { ...p, ...existing } : { ...existing, ...p };
+        if (!existing || existing.finished !== next.finished || existing.finishWpm !== next.finishWpm || existing.finishMs !== next.finishMs || existing.timeline !== next.timeline || existing.sabotageStats !== next.sabotageStats) {
+          base[p.id] = next;
+          changed = true;
+        }
+      }
+      return changed ? { raceKey: currentKey, map: base } : prev;
+    });
+  }, [players, raceId]);
+
   const roster = useMemo(() => {
-    const map = rosterRef.current;
+    const currentKey = raceId ?? null;
+    const map = new Map<string, RacerState>(
+      savedRoster.raceKey === currentKey ? Object.entries(savedRoster.map) : []
+    );
     for (const p of players) {
-      const prev = map.get(p.id);
-      // A late presence frame must never blank out a finish payload we already have.
-      map.set(p.id, prev?.finished && !p.finished ? { ...p, ...prev } : { ...prev, ...p });
+      const existing = map.get(p.id);
+      map.set(p.id, existing?.finished && !p.finished ? { ...p, ...existing } : { ...existing, ...p });
     }
     return [...map.values()];
-  }, [players]);
+  }, [savedRoster, players, raceId]);
 
   // Ordered with the shared comparator so the podium here always agrees with
   // the live race HUD and the ranked-duel resolution.
@@ -262,35 +287,57 @@ export function RaceResultsScreen({
     return () => clearTimeout(t);
   }, [isRanked, meFinished, opponentPresent]);
 
+  // Snapshot the pre-transfer rating once per race so later presence refreshes
+  // never double-apply the ELO delta on screen.
+  const myRosterEntry = roster.find(p => p.id === selfId);
+  const [startEloSnapshot, setStartEloSnapshot] = useState<{ raceKey: string | null; value: number } | null>(() => {
+    const initialElo = myRosterEntry?.elo;
+    return typeof initialElo === 'number' && Number.isFinite(initialElo)
+      ? { raceKey: raceId ?? null, value: initialElo }
+      : null;
+  });
+  useEffect(() => {
+    const key = raceId ?? null;
+    if (startEloSnapshot?.raceKey !== key && typeof myRosterEntry?.elo === 'number' && Number.isFinite(myRosterEntry.elo)) {
+      const val = myRosterEntry.elo;
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setStartEloSnapshot({ raceKey: key, value: val });
+    }
+  }, [raceId, myRosterEntry?.elo, startEloSnapshot?.raceKey]);
+
   useEffect(() => {
     let isMounted = true;
     if (!isRanked || eloSyncDone.current) return;
-    const me = players.find(p => p.id === selfId);
-    const op = players.find(p => p.id !== selfId) ?? opponentRef.current;
+    const me = roster.find(p => p.id === selfId);
+    const op = roster.find(p => p.id !== selfId) ?? opponentRef.current;
     if (!op) {
       if (me?.finished) {
         rpcCalled.current = true;
-        setEloNote('ELO NOT RATED â€” SOLO MATCH');
+        Promise.resolve().then(() => {
+          if (isMounted) setEloNote('ELO NOT RATED — SOLO MATCH');
+        });
       }
       return;
     }
     if (!me?.finished) return;
-    // Never claim a win just because the opponent hasn't finished *yet* â€” that
+    // Never claim a win just because the opponent hasn't finished *yet* — that
     // let both clients resolve the same duel whenever a finish broadcast was
     // dropped, writing two mirrored rows and showing "+X ELO" to both players.
     if (!op.finished && !waitExpired) return;
 
     if (participantsRef.current.size > 2) {
       rpcCalled.current = true;
-      setEloNote('ELO NOT APPLIED â€” MORE THAN 2 RACERS');
+      Promise.resolve().then(() => {
+        if (isMounted) setEloNote('ELO NOT APPLIED — MORE THAN 2 RACERS');
+      });
       return;
     }
 
     const myUserId = me.userId;
-    const myStartElo = me.elo ?? 1000;
+    const myStartElo = (startEloSnapshot?.raceKey === (raceId ?? null) ? startEloSnapshot.value : undefined) ?? me.elo ?? 1000;
 
     if (!supabase || !myUserId) {
-      // Do NOT set rpcCalled here â€” supabase/userId may arrive on a later
+      // Do NOT set rpcCalled here — supabase/userId may arrive on a later
       // render cycle. Locking the flag now would permanently block Elo (C3).
       return;
     }
@@ -298,14 +345,14 @@ export function RaceResultsScreen({
     const wpmMe = me.finishWpm ?? 0, wpmOp = op.finishWpm ?? 0;
     const msMe = me.finishMs ?? Infinity, msOp = op.finishMs ?? Infinity;
     const iWonNow = !op.finished
-      ? true // opponent never finished â€” forfeit
+      ? true // opponent never finished — forfeit
       : wpmMe !== wpmOp ? wpmMe > wpmOp
         : msMe !== msOp ? msMe < msOp
           : selfId.localeCompare(op.id) < 0; // deterministic tiebreak, same on both clients
 
     // Read the authoritative rating back instead of guessing a delta: the
     // server's dynamic K-factor and margin multiplier put the real number
-    // anywhere between 1 and ~96, so the old hardcoded Â±25 was almost always wrong.
+    // anywhere between 1 and ~96, so the old hardcoded +/-25 was almost always wrong.
     const syncElo = async (attempts: number) => {
       for (let i = 0; i < attempts; i++) {
         if (!isMounted) return false;
@@ -322,11 +369,8 @@ export function RaceResultsScreen({
             return true;
           }
         } catch (err) {
-          // A dropped poll is not the end of the loop â€” the rating is being
+          // A dropped poll is not the end of the loop — the rating is being
           // written by the other client and the next attempt may well see it.
-          // Left unguarded this rejected out of the loop entirely, and since
-          // nobody handles the returned promise it surfaced as an unhandled
-          // rejection with no "sync pending" note shown.
           console.warn('[race] elo poll failed:', err);
         }
         await new Promise(r => setTimeout(r, 1500));
@@ -347,7 +391,9 @@ export function RaceResultsScreen({
 
     if (iWonNow) {
       if (!op.userId) {
-        setEloNote('ELO NOT APPLIED â€” OPPONENT NOT SIGNED IN');
+        Promise.resolve().then(() => {
+          if (isMounted) setEloNote('ELO NOT APPLIED — OPPONENT NOT SIGNED IN');
+        });
         return;
       }
       const baseArgs = {
@@ -359,25 +405,45 @@ export function RaceResultsScreen({
 
       (async () => {
         try {
-          // match_key is mandatory â€” use raceId or generate a fallback UUID
+          // match_key is mandatory — use raceId or generate a fallback UUID
           const matchKey = raceId || crypto.randomUUID();
           const { error, data } = await supabase.rpc('resolve_ranked_duel', { ...baseArgs, p_match_key: matchKey });
 
           if (!error && typeof data === 'number') {
+            eloSyncDone.current = true;
             if (isMounted) {
               setEloTransfer({ amount: data, direction: 'up' });
               onUpdateElo?.(prev => prev + data);
             }
             return;
           }
-          // Duplicate submission, or a rejected anti-cheat check. Never invent a
-          // delta here â€” take whatever the server actually recorded.
-          if (error) console.error('Ranked duel RPC failed:', error.message);
-          if (!(await syncElo(4)) && isMounted) setEloNote('ELO UNCHANGED â€” MATCH NOT COUNTED');
+          // Duplicate submission, cooldown, or rejected anti-cheat check.
+          if (error) {
+            console.error('Ranked duel RPC failed:', error.message);
+            const msg = error.message.toLowerCase();
+            if (msg.includes('too many matches against the same opponent')) {
+              if (isMounted) setEloNote('REMATCH COOLDOWN (5M PAIR LIMIT) — ELO UNCHANGED');
+              eloSyncDone.current = true;
+              return;
+            }
+            if (msg.includes('submitted too quickly')) {
+              if (isMounted) setEloNote('COOLDOWN ACTIVE — ELO UNCHANGED');
+              eloSyncDone.current = true;
+              return;
+            }
+            if (msg.includes('opponent profile not found')) {
+              if (isMounted) setEloNote('ELO NOT APPLIED — OPPONENT PROFILE MISSING');
+              eloSyncDone.current = true;
+              return;
+            }
+            if (msg.includes('not authenticated')) {
+              if (isMounted) setEloNote('ELO NOT APPLIED — SIGN IN REQUIRED');
+              eloSyncDone.current = true;
+              return;
+            }
+          }
+          if (!(await syncElo(4)) && isMounted) setEloNote('ELO UNCHANGED — MATCH NOT COUNTED');
         } catch (err) {
-          // The RPC itself can reject (connection dropped between finishing and
-          // resolving). Poll for the rating instead of leaving the screen with
-          // no verdict and an unhandled rejection behind it.
           console.error('Ranked duel RPC rejected:', err);
           if (!(await syncElo(4)) && isMounted) setEloNote('ELO SYNC PENDING');
         }
@@ -393,7 +459,7 @@ export function RaceResultsScreen({
     return () => {
       isMounted = false;
     };
-  }, [isRanked, players, selfId, supabase, waitExpired, raceId, resultsProps.keystrokeLog, resultsProps.durationMs, onUpdateElo]);
+  }, [isRanked, roster, selfId, supabase, waitExpired, raceId, resultsProps.keystrokeLog, resultsProps.durationMs, onUpdateElo, startEloSnapshot]);
 
   // â”€â”€ AWARDS LOGIC â”€â”€
   const awards = useMemo(() => {
@@ -547,8 +613,10 @@ export function RaceResultsScreen({
   }, [chartSeries]);
   const effectiveMetric = canCompare ? chartMetric : 'wpm';
 
+  const accentRgb = theme?.glowPrimary || '34, 211, 238';
   const myPlayer = roster.find(p => p.id === selfId);
-  const rawElo = Number(myPlayer?.elo);
+  const snapshotElo = startEloSnapshot?.raceKey === (raceId ?? null) ? startEloSnapshot.value : undefined;
+  const rawElo = snapshotElo ?? Number(myPlayer?.elo);
   const myBaseElo = Number.isFinite(rawElo) ? rawElo : 1000;
   const finalElo = eloTransfer
     ? (eloTransfer.direction === 'up' ? myBaseElo + eloTransfer.amount : Math.max(0, myBaseElo - eloTransfer.amount))
@@ -649,11 +717,6 @@ export function RaceResultsScreen({
             style={{ color: isFirst ? '#fef08a' : isSecond ? '#f1f5f9' : '#fed7aa' }}
           >
             {player.name.charAt(0).toUpperCase()}
-            {isMe && (
-              <span className="absolute -bottom-1.5 text-[8px] font-mono font-black px-1.5 py-0.2 rounded-full bg-white/15 border border-white/30 text-white backdrop-blur-md shadow-md">
-                YOU
-              </span>
-            )}
           </div>
 
           {/* Name & Headline Speed */}
@@ -663,6 +726,11 @@ export function RaceResultsScreen({
               <span className="font-mono text-xs font-black text-white tracking-wider max-w-[120px] truncate">
                 {player.name}
               </span>
+              {isMe && (
+                <span className="text-[8px] font-mono font-black px-1.5 py-0.5 rounded-full bg-white/15 border border-white/30 text-white shadow-sm shrink-0">
+                  YOU
+                </span>
+              )}
             </div>
 
             <div className="flex items-baseline gap-1 mt-0.5">
@@ -680,7 +748,7 @@ export function RaceResultsScreen({
                 <span className="text-amber-400/90 font-bold">{player.finishAcc ? `${player.finishAcc}% ACC` : 'FINISHED'}</span>
               )}
               {player.finishMs && (
-                <span className="text-zinc-500">â€¢ {((player.finishMs) / 1000).toFixed(1)}s</span>
+                <span className="text-zinc-500">• {((player.finishMs) / 1000).toFixed(1)}s</span>
               )}
             </div>
           </div>
@@ -710,7 +778,7 @@ export function RaceResultsScreen({
           {/* Award title badge if present */}
           {award?.title ? (
             <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-black/60 border border-white/10 text-[9px] font-mono font-black text-amber-200/90 tracking-wider relative z-10 max-w-[95%]">
-              {renderTitleIcon(award.icon)}
+              {renderTitleIcon(award.icon, accentRgb)}
               <span className="truncate">{award.title}</span>
             </div>
           ) : <div />}
@@ -807,8 +875,15 @@ export function RaceResultsScreen({
                     {eloNote}
                   </span>
                 ) : (
-                  <span className="text-[10px] font-mono font-bold text-sky-400 flex items-center gap-1.5 border border-sky-500/20 px-3 py-1 rounded-full bg-sky-500/10">
-                    <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-ping" />
+                  <span
+                    className="text-[10px] font-mono font-bold flex items-center gap-1.5 border px-3 py-1 rounded-full"
+                    style={{
+                      color: `rgb(${accentRgb})`,
+                      borderColor: `rgba(${accentRgb}, 0.25)`,
+                      backgroundColor: `rgba(${accentRgb}, 0.1)`,
+                    }}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full animate-ping" style={{ backgroundColor: `rgb(${accentRgb})` }} />
                     CALCULATING ELO...
                   </span>
                 )}
@@ -918,8 +993,8 @@ export function RaceResultsScreen({
                   <span key={s.id}>
                     {i > 0 && ', '}
                     <span className="text-white/50">{s.isSelf ? 'you' : s.name}</span>
-                    {detailSync.get(s.id) === 'syncing' && <span className="text-sky-300/70"> Â· syncing</span>}
-                    {detailSync.get(s.id) === 'missing' && <span className="text-white/25"> Â· unavailable</span>}
+                    {detailSync.get(s.id) === 'syncing' && <span className="opacity-75" style={{ color: `rgb(${accentRgb})` }}> · syncing</span>}
+                    {detailSync.get(s.id) === 'missing' && <span className="text-white/25"> · unavailable</span>}
                   </span>
                 ))}
               </p>
@@ -981,7 +1056,7 @@ export function RaceResultsScreen({
           {(ranking.length > 3 || unfinished.length > 0) && (
             <div className="w-full max-w-3xl mx-auto mt-6 pt-4 border-t border-white/10 flex flex-wrap items-center justify-center gap-2.5">
               <span className="w-full text-center text-[9px] font-mono font-bold tracking-widest text-zinc-500 uppercase mb-1">
-                RUNNERS & TELEMETRY
+                RUNNERS &amp; STATS
               </span>
               {[...ranking.slice(3), ...unfinished].map((player, subIdx) => {
                 const actualIdx = ranking.length > 3 ? 3 + subIdx : subIdx;
@@ -1012,13 +1087,13 @@ export function RaceResultsScreen({
                       {player.name}
                     </span>
                     {isSelf && (
-                      <span className="text-[8px] font-black px-1.5 py-0.2 rounded-full bg-white/10 text-white">YOU</span>
+                      <span className="text-[8px] font-black px-1.5 py-0.5 rounded-full bg-white/10 text-white">YOU</span>
                     )}
                     <span className="text-xs font-black text-zinc-200 ml-1">
                       {isDnf ? 'DNF' : `${player.finishWpm ?? 0} WPM`}
                     </span>
                     {award?.title && (
-                      <span className="text-[9px] text-amber-300/80 hidden sm:inline">â€¢ {award.title}</span>
+                      <span className="text-[9px] text-amber-300/80 hidden sm:inline">• {award.title}</span>
                     )}
                   </button>
                 );
@@ -1039,13 +1114,13 @@ export function RaceResultsScreen({
           {selectedSync && (
             <p className="mx-auto mb-6 w-fit rounded-full border border-white/10 bg-white/5 px-4 py-2 text-center font-mono text-[9px] font-black uppercase tracking-[0.18em]">
               {selectedSync === 'syncing' ? (
-                <span className="flex items-center gap-2 text-sky-300/80">
-                  <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-sky-300/80 fx-pulse" />
+                <span className="flex items-center gap-2" style={{ color: `rgb(${accentRgb})` }}>
+                  <span aria-hidden className="h-1.5 w-1.5 rounded-full fx-pulse" style={{ backgroundColor: `rgb(${accentRgb})` }} />
                   Requesting this racer&apos;s details
                 </span>
               ) : (
                 <span className="text-zinc-500">
-                  This racer&apos;s details never arrived â€” headline numbers only
+                  This racer&apos;s details never arrived — headline numbers only
                 </span>
               )}
             </p>
@@ -1062,35 +1137,35 @@ export function RaceResultsScreen({
 
         </div>
 
-        {/* â”€â”€ CYBER SABOTAGE COMBAT BREAKDOWN â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-        {players.some(p => p.sabotageStats && (p.sabotageStats.hexesCast > 0 || p.sabotageStats.hexesDeflected > 0 || p.sabotageStats.hexesAfflicted > 0)) && (
+        {/* ── CYBER SABOTAGE SUMMARY ────────────────────── */}
+        {roster.some(p => p.sabotageStats && (p.sabotageStats.hexesCast > 0 || p.sabotageStats.hexesDeflected > 0 || p.sabotageStats.hexesAfflicted > 0 || p.sabotageStats.cleanseCount > 0)) && (
           <div
             className="mb-8 p-6 rounded-3xl border glass-panel bg-zinc-950/60 backdrop-blur-xl relative overflow-hidden"
             style={{
-              borderColor: `rgba(${theme?.glowPrimary || '34, 211, 238'}, 0.25)`,
-              boxShadow: `0 0 25px rgba(${theme?.glowPrimary || '34, 211, 238'}, 0.08)`,
+              borderColor: `rgba(${accentRgb}, 0.25)`,
+              boxShadow: `0 0 25px rgba(${accentRgb}, 0.08)`,
             }}
           >
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <div
                   className="w-2 h-2 rounded-full animate-ping"
-                  style={{ backgroundColor: `rgb(${theme?.glowPrimary || '34, 211, 238'})` }}
+                  style={{ backgroundColor: `rgb(${accentRgb})` }}
                 />
                 <h3
                   className="font-mono text-xs font-black tracking-widest uppercase"
-                  style={{ color: `rgb(${theme?.glowPrimary || '34, 211, 238'})` }}
+                  style={{ color: `rgb(${accentRgb})` }}
                 >
-                  CYBER COMBAT ENGAGEMENT LOG
+                  SABOTAGE SUMMARY
                 </h3>
               </div>
               <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-widest">
-                1V1 TACTICAL HEX PROTOCOL
+                MATCH HEX TELEMETRY
               </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-              {players.map(player => {
+              {roster.map(player => {
                 const stats = player.sabotageStats || { hexesCast: 0, hexesDeflected: 0, hexesAfflicted: 0, cleanseCount: 0 };
                 const isSelf = player.id === selfId;
 
@@ -1131,8 +1206,8 @@ export function RaceResultsScreen({
                       </div>
                       <div className="flex flex-col">
                         <span className="text-[9px] text-zinc-500 uppercase font-bold tracking-wider">Cleansed</span>
-                        <span className="flex items-center gap-1 text-sm font-black text-cyan-400">
-                          <Sparkles size={12} className="text-cyan-400 shrink-0" /> {stats.cleanseCount}
+                        <span className="flex items-center gap-1 text-sm font-black" style={{ color: `rgb(${accentRgb})` }}>
+                          <Sparkles size={12} className="shrink-0" style={{ color: `rgb(${accentRgb})` }} /> {stats.cleanseCount}
                         </span>
                       </div>
                       <div className="flex flex-col">
@@ -1182,7 +1257,7 @@ export function RaceResultsScreen({
                 className="absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/40 to-transparent skew-x-12 pointer-events-none"
               />
               <RotateCcw size={18} className="stroke-[2.5] group-hover:rotate-180 transition-transform duration-500" />
-              <span>RUN IT BACK // REMATCH</span>
+              <span>REMATCH</span>
               <span className="text-[10px] uppercase font-bold bg-black/25 px-2 py-0.5 rounded-full text-black">
                 PULLS ALL PLAYERS
               </span>
@@ -1190,17 +1265,17 @@ export function RaceResultsScreen({
           ) : (
             <div className="flex items-center gap-3">
               <motion.button
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.97 }}
+                whileHover={hasVotedRematch ? undefined : { scale: 1.04 }}
+                whileTap={hasVotedRematch ? undefined : { scale: 0.97 }}
                 onClick={() => {
                   setHasVotedRematch(true);
-                  onSendMessage('âš¡ Voted for REMATCH! Ready to run it back!');
+                  onSendMessage('Voted for rematch! Ready to play again.');
                 }}
                 disabled={hasVotedRematch}
-                className={`flex items-center gap-2 px-6 py-4 rounded-2xl font-black tracking-wider text-sm transition-all border cursor-pointer ${
+                className={`flex items-center gap-2 px-6 py-4 rounded-2xl font-black tracking-wider text-sm transition-all border ${
                   hasVotedRematch
-                    ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400 shadow-[0_0_20px_rgba(16,185,129,0.35)]'
-                    : 'bg-white/10 hover:bg-white/15 border-white/20 text-white'
+                    ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400 shadow-[0_0_20px_rgba(16,185,129,0.35)] cursor-not-allowed'
+                    : 'bg-white/10 hover:bg-white/15 border-white/20 text-white cursor-pointer'
                 }`}
               >
                 <Flame size={17} className={hasVotedRematch ? 'text-emerald-400 animate-pulse' : 'text-amber-400'} />

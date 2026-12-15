@@ -143,120 +143,128 @@ export function useOperatorIntel({
         };
 
         (async () => {
-            /* ── Best runs, then their board positions ── */
-            try {
-                const { data, error } = await supabase
-                    .from('mode_scores')
-                    .select('mode_key, wpm, accuracy, consistency, time_ms, achieved_at')
-                    .eq('user_id', target)
-                    .order('wpm', { ascending: false })
-                    .limit(BEST_MODES);
+            await Promise.all([
+                /* ── Best runs, then their board positions ── */
+                (async () => {
+                    try {
+                        const { data, error } = await supabase
+                            .from('mode_scores')
+                            .select('mode_key, wpm, accuracy, consistency, time_ms, achieved_at')
+                            .eq('user_id', target)
+                            .order('wpm', { ascending: false })
+                            .limit(BEST_MODES);
 
-                if (error) throw error;
-                const rows = (data ?? []) as unknown as ModeScoreDetail[];
+                        if (error) throw error;
+                        const rows = (data ?? []) as unknown as ModeScoreDetail[];
 
-                // Ranks in parallel. `head: true` sends no rows back, so each of
-                // these is a count against the `(mode_key, wpm desc)` index.
-                const ranked = await Promise.all(
-                    rows.map(async (row): Promise<OperatorBest> => {
-                        const base: OperatorBest = {
-                            modeKey: row.mode_key,
-                            wpm: row.wpm,
-                            accuracy: row.accuracy,
-                            consistency: row.consistency,
-                            timeMs: row.time_ms,
-                            achievedAt: row.achieved_at,
-                            rank: null,
-                            field: null,
-                        };
+                        // Ranks in parallel. `head: true` sends no rows back, so each of
+                        // these is a count against the `(mode_key, wpm desc)` index.
+                        const ranked = await Promise.all(
+                            rows.map(async (row): Promise<OperatorBest> => {
+                                const base: OperatorBest = {
+                                    modeKey: row.mode_key,
+                                    wpm: row.wpm,
+                                    accuracy: row.accuracy,
+                                    consistency: row.consistency,
+                                    timeMs: row.time_ms,
+                                    achievedAt: row.achieved_at,
+                                    rank: null,
+                                    field: null,
+                                };
+                                try {
+                                    const [ahead, field] = await Promise.all([
+                                        supabase
+                                            .from('mode_scores')
+                                            .select('user_id', { count: 'exact', head: true })
+                                            .eq('mode_key', row.mode_key)
+                                            .gt('wpm', row.wpm),
+                                        supabase
+                                            .from('mode_scores')
+                                            .select('user_id', { count: 'exact', head: true })
+                                            .eq('mode_key', row.mode_key),
+                                    ]);
+                                    if (ahead.error || field.error) return base;
+                                    return {
+                                        ...base,
+                                        rank: (ahead.count ?? 0) + 1,
+                                        field: field.count ?? null,
+                                    };
+                                } catch {
+                                    // A missing rank is a missing caption, not a missing row.
+                                    return base;
+                                }
+                            }),
+                        );
+
+                        settle(() => {
+                            setBests(ranked);
+                            setUnavailable(false);
+                        });
+                    } catch (err) {
+                        console.warn('[intel] mode_scores read failed:', err);
+                        settle(() => {
+                            setBests(NO_BESTS);
+                            setUnavailable(true);
+                        });
+                    }
+                })(),
+
+                /* ── Elo, best effort ──
+                   `public_profiles.elo` is additive: on a project that has not run
+                   the migration this select errors, and that is a missing caption
+                   rather than a broken page. `profiles.elo` is deliberately not used
+                   — that table is self-read only, so it can never answer for anyone
+                   but the viewer. */
+                (async () => {
+                    try {
+                        const { data, error } = await supabase
+                            .from('public_profiles')
+                            .select('elo')
+                            .eq('id', target)
+                            .maybeSingle();
+                        const value = (data as { elo?: number | null } | null)?.elo;
+                        settle(() => setElo(!error && typeof value === 'number' ? value : null));
+                    } catch {
+                        settle(() => setElo(null));
+                    }
+                })(),
+
+                /* ── Head-to-head ── */
+                (async () => {
+                    if (viewerId && viewerId !== target && UUID.test(viewerId) && UUID.test(target)) {
                         try {
-                            const [ahead, field] = await Promise.all([
-                                supabase
-                                    .from('mode_scores')
-                                    .select('user_id', { count: 'exact', head: true })
-                                    .eq('mode_key', row.mode_key)
-                                    .gt('wpm', row.wpm),
-                                supabase
-                                    .from('mode_scores')
-                                    .select('user_id', { count: 'exact', head: true })
-                                    .eq('mode_key', row.mode_key),
-                            ]);
-                            if (ahead.error || field.error) return base;
-                            return {
-                                ...base,
-                                rank: (ahead.count ?? 0) + 1,
-                                field: field.count ?? null,
-                            };
-                        } catch {
-                            // A missing rank is a missing caption, not a missing row.
-                            return base;
+                            const { data, error } = await supabase
+                                .from('ranked_matches')
+                                .select('winner_id, loser_id, created_at')
+                                .or(
+                                    `and(winner_id.eq.${viewerId},loser_id.eq.${target}),` +
+                                    `and(winner_id.eq.${target},loser_id.eq.${viewerId})`,
+                                )
+                                .order('created_at', { ascending: false })
+                                .limit(200);
+
+                            if (error) throw error;
+                            const rows = (data ?? []) as unknown as RankedMatchRow[];
+                            settle(() =>
+                                setHead(
+                                    rows.length === 0
+                                        ? { wins: 0, losses: 0, lastAt: null }
+                                        : {
+                                            wins: rows.filter((r) => r.winner_id === viewerId).length,
+                                            losses: rows.filter((r) => r.winner_id === target).length,
+                                            lastAt: rows[0].created_at,
+                                        },
+                                ),
+                            );
+                        } catch (err) {
+                            console.warn('[intel] head-to-head read failed:', err);
+                            settle(() => setHead(null));
                         }
-                    }),
-                );
-
-                settle(() => {
-                    setBests(ranked);
-                    setUnavailable(false);
-                });
-            } catch (err) {
-                console.warn('[intel] mode_scores read failed:', err);
-                settle(() => {
-                    setBests(NO_BESTS);
-                    setUnavailable(true);
-                });
-            }
-
-            /* ── Elo, best effort ──
-               `public_profiles.elo` is additive: on a project that has not run
-               the migration this select errors, and that is a missing caption
-               rather than a broken page. `profiles.elo` is deliberately not used
-               — that table is self-read only, so it can never answer for anyone
-               but the viewer. */
-            try {
-                const { data, error } = await supabase
-                    .from('public_profiles')
-                    .select('elo')
-                    .eq('id', target)
-                    .maybeSingle();
-                const value = (data as { elo?: number | null } | null)?.elo;
-                settle(() => setElo(!error && typeof value === 'number' ? value : null));
-            } catch {
-                settle(() => setElo(null));
-            }
-
-            /* ── Head-to-head ── */
-            if (viewerId && viewerId !== target && UUID.test(viewerId) && UUID.test(target)) {
-                try {
-                    const { data, error } = await supabase
-                        .from('ranked_matches')
-                        .select('winner_id, loser_id, created_at')
-                        .or(
-                            `and(winner_id.eq.${viewerId},loser_id.eq.${target}),` +
-                            `and(winner_id.eq.${target},loser_id.eq.${viewerId})`,
-                        )
-                        .order('created_at', { ascending: false })
-                        .limit(200);
-
-                    if (error) throw error;
-                    const rows = (data ?? []) as unknown as RankedMatchRow[];
-                    settle(() =>
-                        setHead(
-                            rows.length === 0
-                                ? { wins: 0, losses: 0, lastAt: null }
-                                : {
-                                    wins: rows.filter((r) => r.winner_id === viewerId).length,
-                                    losses: rows.filter((r) => r.winner_id === target).length,
-                                    lastAt: rows[0].created_at,
-                                },
-                        ),
-                    );
-                } catch (err) {
-                    console.warn('[intel] head-to-head read failed:', err);
-                    settle(() => setHead(null));
-                }
-            } else {
-                settle(() => setHead(null));
-            }
+                    } else {
+                        settle(() => setHead(null));
+                    }
+                })(),
+            ]);
 
             settle(() => setLoadedId(target));
         })();

@@ -115,6 +115,38 @@ export function wordSpans(text: string): WordSpan[] {
 }
 
 /**
+ * Fast lookup of word span containing character offset `p`.
+ * Uses cached monotonic hint pointer with binary search fallback.
+ */
+function findWordSpan(spans: WordSpan[], p: number, hintIdx: number): { span: WordSpan | undefined; idx: number } {
+  const len = spans.length;
+  if (hintIdx >= 0 && hintIdx < len) {
+    const cur = spans[hintIdx];
+    if (p >= cur.start && p < cur.end) return { span: cur, idx: hintIdx };
+    if (hintIdx + 1 < len) {
+      const next = spans[hintIdx + 1];
+      if (p >= next.start && p < next.end) return { span: next, idx: hintIdx + 1 };
+    }
+  }
+
+  // Binary search fallback
+  let low = 0;
+  let high = len - 1;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    const s = spans[mid];
+    if (p < s.start) {
+      high = mid - 1;
+    } else if (p >= s.end) {
+      low = mid + 1;
+    } else {
+      return { span: s, idx: mid };
+    }
+  }
+  return { span: undefined, idx: Math.min(Math.max(0, low), len - 1) };
+}
+
+/**
  * Attribute every keystroke of one completed run to its word. See the module
  * comment for why the pointer walk is exact. `totalMs` accumulates the delay
  * since the previous non-backspace keystroke (the first keystroke of the run
@@ -128,6 +160,7 @@ export function aggregateWords(targetText: string, log: Keystroke[]): RunWordAgg
   const acc = new Map<string, RunWordAggregate>();
   let p = 0; // pointer into targetText; invariant: p === input.length
   let prevTime = 0;
+  let hintIdx = 0;
 
   for (const k of log) {
     if (k.isBackspace) {
@@ -135,7 +168,8 @@ export function aggregateWords(targetText: string, log: Keystroke[]): RunWordAgg
       continue;
     }
     if (p < targetText.length) {
-      const span = spans.find(s => p >= s.start && p < s.end);
+      const { span, idx } = findWordSpan(spans, p, hintIdx);
+      hintIdx = idx;
       if (span) {
         const entry = acc.get(span.word);
         const delay = prevTime > 0 ? Math.max(0, k.time - prevTime) : 0;

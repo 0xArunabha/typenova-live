@@ -110,7 +110,11 @@ export default defineConfig(({ mode }) => ({
     })
   ],
   server: {
+    host: true,
     port: 3000,
+    watch: {
+      ignored: ['**/*.txt', '**/*.md', '**/.git/**'],
+    },
   },
   build: {
     chunkSizeWarningLimit: 600,

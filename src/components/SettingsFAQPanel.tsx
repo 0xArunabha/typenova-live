@@ -373,7 +373,7 @@ export const SettingsFAQPanel: React.FC<SettingsFAQPanelProps> = ({
         solutions: [
           'Sign in with Google to enable automatic multi-device cloud synchronization via Supabase.',
           'When signing in after playing as a guest, TypeNova automatically migrates your local history to your cloud account.',
-          'Your data is protected under our Zero-Telemetry policy — raw keystrokes are never saved remotely.',
+          'Your data is protected under our Zero-Tracking policy — raw keystrokes are never saved remotely.',
         ],
         actionType: 'system',
         actionLabel: 'Manage Data Storage',

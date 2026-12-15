@@ -3,6 +3,8 @@
  * and Web Audio visualization feeds for Audio Transcription Shadowing.
  */
 
+import { getAudioContext } from '@/hooks/useAudioEngine';
+
 export interface SpokenWordBoundary {
   word: string;
   charIndex: number;
@@ -17,32 +19,26 @@ export interface AudioDictationState {
   speedMultiplier: number;
 }
 
-let synthAudioCtx: AudioContext | null = null;
 let synthAnalyser: AnalyserNode | null = null;
 let synthGain: GainNode | null = null;
 let animOsc: OscillatorNode | null = null;
 
 function getSynthAudioCtx(): { ctx: AudioContext; analyser: AnalyserNode; gain: GainNode } | null {
-  if (typeof window === 'undefined') return null;
-  const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AC) return null;
+  const graph = getAudioContext();
+  if (!graph) return null;
+  const ac = graph.ctx;
 
-  if (!synthAudioCtx) {
-    synthAudioCtx = new AC();
-    synthAnalyser = synthAudioCtx.createAnalyser();
+  if (!synthAnalyser) {
+    synthAnalyser = ac.createAnalyser();
     synthAnalyser.fftSize = 64;
     synthAnalyser.smoothingTimeConstant = 0.8;
-    synthGain = synthAudioCtx.createGain();
-    synthGain.gain.setValueAtTime(0.001, synthAudioCtx.currentTime); // silent oscillator for visualizer feedback
+    synthGain = ac.createGain();
+    synthGain.gain.setValueAtTime(0.001, ac.currentTime); // silent oscillator for visualizer feedback
     synthGain.connect(synthAnalyser);
     // Visualizer-only routing: do not connect to audio destination to prevent leaking 140Hz hum to speakers
   }
 
-  if (synthAudioCtx.state === 'suspended') {
-    synthAudioCtx.resume().catch(() => {});
-  }
-
-  return synthAnalyser && synthGain ? { ctx: synthAudioCtx, analyser: synthAnalyser, gain: synthGain } : null;
+  return synthAnalyser && synthGain ? { ctx: ac, analyser: synthAnalyser, gain: synthGain } : null;
 }
 
 export function getAudioAnalyser(): AnalyserNode | null {

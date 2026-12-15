@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef, useEffect, memo } from 'react';
+import { useMemo, useState, useRef, useEffect, memo, useId } from 'react';
 import { TrendingUp, Zap } from 'lucide-react';
 import type { Theme } from '@/data/constants';
 import {
@@ -40,6 +40,10 @@ export const WpmGraph = memo(function WpmGraph({
   const [showRaw, setShowRaw] = useState(true);
   const [showErrors, setShowErrors] = useState(true);
   const [showGhost, setShowGhost] = useState(true);
+
+  const uid = useId().replace(/:/g, '');
+  const glowId = `wpmGlow-${uid}`;
+  const gradId = `wpmAreaGradient-${uid}`;
 
   // ResizeObserver for 1:1 true-pixel crisp SVG rendering
   useEffect(() => {
@@ -280,7 +284,7 @@ export const WpmGraph = memo(function WpmGraph({
       >
         <defs>
           {/* Dynamic Theme Glow Filter */}
-          <filter id="wpmGlow" x="-20%" y="-20%" width="140%" height="140%">
+          <filter id={glowId} x="-20%" y="-20%" width="140%" height="140%">
             <feDropShadow
               dx="0"
               dy="0"
@@ -291,7 +295,7 @@ export const WpmGraph = memo(function WpmGraph({
           </filter>
 
           {/* Multi-stop smooth area gradient */}
-          <linearGradient id="wpmAreaGradient" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={`rgb(${glowRgb})`} stopOpacity="0.28" />
             <stop offset="50%" stopColor={`rgb(${glowRgb})`} stopOpacity="0.08" />
             <stop offset="100%" stopColor={`rgb(${glowRgb})`} stopOpacity="0" />
@@ -394,7 +398,7 @@ export const WpmGraph = memo(function WpmGraph({
         {showNet && gradientPoly && (
           <path
             d={gradientPoly}
-            fill="url(#wpmAreaGradient)"
+            fill={`url(#${gradId})`}
             pointerEvents="none"
           />
         )}
@@ -436,7 +440,7 @@ export const WpmGraph = memo(function WpmGraph({
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeLinejoin="round"
-            filter="url(#wpmGlow)"
+            filter={`url(#${glowId})`}
           />
         )}
 

@@ -29,10 +29,11 @@ export function useChallenges({ supabase, username, onAccepted }: UseChallengesO
   const onAcceptedRef = useRef(onAccepted);
   useEffect(() => { onAcceptedRef.current = onAccepted; }, [onAccepted]);
   useEffect(() => {
+    const timers = tempTimersRef.current;
     return () => {
       if (expireTimerRef.current) clearTimeout(expireTimerRef.current);
-      tempTimersRef.current.forEach(t => clearTimeout(t));
-      tempTimersRef.current.clear();
+      timers.forEach(t => clearTimeout(t));
+      timers.clear();
     };
   }, []);
 
@@ -87,7 +88,7 @@ export function useChallenges({ supabase, username, onAccepted }: UseChallengesO
     };
   }, [supabase, username]);
 
-  const subscribeChannel = (targetChannel: any): Promise<void> => {
+  const subscribeChannel = (targetChannel: ReturnType<SupabaseClient['channel']>): Promise<void> => {
     return new Promise<void>((resolve) => {
       const timeout = setTimeout(resolve, 3000);
       targetChannel.subscribe((status: string) => {
@@ -99,7 +100,7 @@ export function useChallenges({ supabase, username, onAccepted }: UseChallengesO
     });
   };
 
-  const scheduleUnsubscribe = useCallback((ch: any) => {
+  const scheduleUnsubscribe = useCallback((ch: ReturnType<SupabaseClient['channel']>) => {
     const t = setTimeout(() => {
       if (supabase) {
         supabase.removeChannel(ch);

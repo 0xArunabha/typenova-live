@@ -195,6 +195,13 @@ export class WebHidBenchmarkController {
   private vendorId?: number;
   private productId?: number;
   private interfaceType: 'webhid' | 'keyboard_event_fallback' = 'keyboard_event_fallback';
+  private disconnectListenerRegistered: boolean = false;
+
+  private handleHidDisconnect = (event: any) => {
+    if (this.device && event.device === this.device) {
+      void this.disconnect();
+    }
+  };
 
   public isSupported(): boolean {
     return typeof navigator !== 'undefined' && 'hid' in navigator;
@@ -217,6 +224,11 @@ export class WebHidBenchmarkController {
 
         if (!this.device.opened) {
           await this.device.open();
+        }
+
+        if (!this.disconnectListenerRegistered && typeof navigator !== 'undefined' && 'hid' in navigator) {
+          (navigator as any).hid.addEventListener('disconnect', this.handleHidDisconnect);
+          this.disconnectListenerRegistered = true;
         }
 
         this.setupDeviceListeners();
@@ -255,10 +267,13 @@ export class WebHidBenchmarkController {
 
   public async disconnect() {
     this.stopSession();
-    if (this.device && this.device.opened) {
-      try {
-        await this.device.close();
-      } catch {}
+    if (this.device) {
+      this.device.oninputreport = null;
+      if (this.device.opened) {
+        try {
+          await this.device.close();
+        } catch {}
+      }
     }
     this.device = null;
     this.deviceName = 'Browser Event Loop Fallback';

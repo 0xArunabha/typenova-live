@@ -66,17 +66,9 @@ export function useWallpaperTheme() {
           setBlurState(config.blur ?? 0);
           setCustomAccentState(config.customAccent ?? 'auto');
 
-          if (config.customAccent === 'auto' || !config.extractedThemeJson) {
-            const th = await extractThemeFromImage(config.dataUrl, 'auto');
-            if (isMounted) setWallpaperTheme(th);
-          } else {
-            try {
-              setWallpaperTheme(JSON.parse(config.extractedThemeJson));
-            } catch {
-              const th = await extractThemeFromImage(config.dataUrl, config.customAccent);
-              if (isMounted) setWallpaperTheme(th);
-            }
-          }
+          // Always re-extract to ensure color calibration and contrast guards are applied
+          const th = await extractThemeFromImage(config.dataUrl, config.customAccent ?? 'auto');
+          if (isMounted) setWallpaperTheme(th);
         }
       } catch (err) {
         console.warn('Failed to load wallpaper from IndexedDB:', err);

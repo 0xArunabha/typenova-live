@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { Zap, X, Swords, Trophy, Users, Radar } from 'lucide-react';
+import { Zap, X, Swords, Trophy, Users, Radar, AlertTriangle } from 'lucide-react';
 import type { Theme } from '@/data/constants';
 import {
     ELO_BAND_INTERVAL_MS, ELO_BAND_OPEN, ELO_BAND_OPEN_MS,
@@ -226,7 +226,7 @@ export const QuickMatchPanel: React.FC<QuickMatchPanelProps> = ({
                                     exit={{ opacity: 0 }}
                                     className="font-mono text-[11px] text-zinc-400 mt-0.5 flex items-center gap-2"
                                 >
-                                    <span>Scanning active pilots in matchmaking pool…</span>
+                                    <span>Searching for an opponent in queue…</span>
                                 </motion.span>
                             ) : (
                                 <motion.span
@@ -280,6 +280,14 @@ export const QuickMatchPanel: React.FC<QuickMatchPanelProps> = ({
                     )}
                 </AnimatePresence>
             </div>
+
+            {/* ── Error state ── */}
+            {state.error && !searching && !found && (
+                <div role="alert" className="flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-200 font-mono text-[11px]">
+                    <AlertTriangle size={13} className="shrink-0 text-rose-300" aria-hidden="true" />
+                    <span>{state.error}</span>
+                </div>
+            )}
 
             {/* ── Wait telemetry ── */}
             <AnimatePresence initial={false}>

@@ -224,7 +224,7 @@ export const InviteFriendsPanel: React.FC<InviteFriendsPanelProps> = ({
                             onChange={(e) => setQuery(e.target.value)}
                             placeholder="Filter"
                             aria-label="Filter friends by name"
-                            className="w-32 min-h-[32px] pl-7 pr-2 py-1 rounded-lg bg-black/50 border border-white/12 font-mono text-[11px] text-white placeholder:text-zinc-500"
+                            className="w-32 min-h-[32px] pl-7 pr-2 py-1 rounded-lg bg-black/50 border border-white/[0.12] font-mono text-[11px] text-white placeholder:text-zinc-500"
                         />
                     </div>
                 )}

@@ -26,29 +26,26 @@ import {
   emitSyncEvent,
   onSyncEvent,
 } from '@/lib/syncEvents';
+import { getAudioContext } from '@/hooks/useAudioEngine';
 
 // ── Lightweight Web Audio API Synthesis ─────────────────────────────
-let _ctx: AudioContext | null = null;
 function getCtx(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AC) return null;
-  if (!_ctx) _ctx = new AC();
-  if (_ctx.state === 'suspended') _ctx.resume().catch(() => { });
-  return _ctx;
+  const graph = getAudioContext();
+  return graph ? graph.ctx : null;
 }
 
 function beepAt(time: number, freq: number, dur: number, type: OscillatorType = 'sine', gain = 0.2) {
   try {
-    const ctx = getCtx();
-    if (!ctx) return;
+    const audioGraph = getAudioContext();
+    if (!audioGraph) return;
+    const { ctx, compressor } = audioGraph;
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, time);
     g.gain.setValueAtTime(gain, time);
     g.gain.exponentialRampToValueAtTime(0.001, time + dur);
-    osc.connect(g).connect(ctx.destination);
+    osc.connect(g).connect(compressor);
     osc.start(time);
     osc.stop(time + dur);
     osc.onended = () => { osc.disconnect(); g.disconnect(); };

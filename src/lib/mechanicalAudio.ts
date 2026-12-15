@@ -4,23 +4,13 @@
 //  Generates a realistic mechanical keyboard switch sound on demand using
 //  two oscillators (noise burst + pitched click) and an amplitude envelope.
 //
-//  Zero audio assets. Lazy AudioContext creation (suspended until first
-//  user gesture). Safe to call on any platform — silently no-ops if Web
+//  Zero audio assets. Uses the shared AudioContext from useAudioEngine to
+//  avoid creating redundant contexts and to route through the master
+//  compressor. Safe to call on any platform — silently no-ops if Web
 //  Audio is unavailable.
 // ═══════════════════════════════════════════════════════════════════════
 
-let ctx: AudioContext | null = null;
-
-function getCtx(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  if (ctx) return ctx;
-  try {
-    ctx = new AudioContext();
-  } catch {
-    return null;
-  }
-  return ctx;
-}
+import { getAudioContext } from '@/hooks/useAudioEngine';
 
 export type SwitchProfile = 'clack' | 'thock' | 'creamy';
 
@@ -29,13 +19,9 @@ export type SwitchProfile = 'clack' | 'thock' | 'creamy';
  * `volume` ∈ [0, 1]. Call is fire-and-forget — no return value.
  */
 export function playMechClick(volume = 0.35, profile: SwitchProfile = 'thock'): void {
-  const ac = getCtx();
-  if (!ac) return;
-
-  // Resume if suspended (happens before first user gesture on some browsers)
-  if (ac.state === 'suspended') {
-    ac.resume().catch(() => {});
-  }
+  const graph = getAudioContext();
+  if (!graph) return;
+  const ac = graph.ctx;
 
   const now = ac.currentTime;
 
@@ -49,7 +35,7 @@ export function playMechClick(volume = 0.35, profile: SwitchProfile = 'thock'): 
   // ── Master gain ──
   const master = ac.createGain();
   master.gain.setValueAtTime(volume, now);
-  master.connect(ac.destination);
+  master.connect(graph.compressor);
 
   // ── 1. Noise burst (the body of the keycap bottom-out) ──
   const noiseDur = params.noiseDur;

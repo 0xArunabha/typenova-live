@@ -9,12 +9,21 @@ import { THEMES, THEME_KEYS } from '@/data/constants';
 import type { Theme } from '@/data/constants';
 import { getDonationProgressPercent, PREMIUM_ACCENT } from '@/data/donation';
 import { toast } from 'sonner';
-import { AI_KEYS, PROVIDER_PRESETS, limitsForModel, ARU_PERSONAS, type AruPersona, type DebriefPolicy } from '@/lib/aiClient';
+import {
+  PROVIDER_PRESETS,
+  limitsForModel,
+  specsForModel,
+  hasNativeAI,
+  ARU_PERSONAS,
+  type AruPersona,
+  type DebriefPolicy,
+} from '@/lib/aiClient';
+import { APP_VERSION } from '@/data/version';
 import { useSmartEngineConfig } from '@/hooks/useSmartEngineConfig';
 import { useShaderConfig, SHADER_MODES, type ShaderSpeed } from '@/hooks/useShaderConfig';
 import { CURATED_WALLPAPERS, type CuratedWallpaper } from '@/hooks/useWallpaperTheme';
 import { ACCENT_SWATCHES } from '@/lib/colorExtractor';
-import { useDisplayScale, DISPLAY_SCALE_PRESETS, MIN_DISPLAY_SCALE, MAX_DISPLAY_SCALE } from '@/hooks/useDisplayScale';
+import { useDisplayScale, DISPLAY_SCALE_PRESETS, MIN_DISPLAY_SCALE, MAX_DISPLAY_SCALE, DEFAULT_DISPLAY_SCALE } from '@/hooks/useDisplayScale';
 import { validateBugReportFile, formatFileSize, MAX_REPORT_FILE_SIZE_LABEL } from '@/lib/fileValidation';
 import { loadFontOnDemand } from '@/lib/fontLoader';
 
@@ -340,9 +349,9 @@ const FONT_SPECIMENS: FontSpecimen[] = [
     tag: 'TACTICAL HUD',
     category: 'cyber',
     categoryLabel: 'Cyber & Sci-Fi',
-    description: 'Combat aviation HUD styling with military telemetry precision.',
+    description: 'Combat aviation HUD styling with crisp instrumentation legibility.',
     badge: 'MIL-SPEC',
-    sample: 'NEURAL_LINK_STABLE // 120 WPM',
+    sample: 'LINK_STABLE // 120 WPM',
     glyphs: '0O 1lI [OK] ::',
   },
 
@@ -507,7 +516,16 @@ export const SettingsModal = React.memo(function SettingsModal({
     onClose();
     navigate('/donate');
   };
-  const [activeTab, setActiveTab] = useState<'gameplay' | 'visuals' | 'shaders' | 'system' | 'ai' | 'usage' | 'faq' | 'report'>('visuals');
+  const [activeTab, setActiveTab] = useState<'gameplay' | 'visuals' | 'shaders' | 'system' | 'ai' | 'usage' | 'faq' | 'report'>(() => {
+    try {
+      const pending = sessionStorage.getItem('typenova_pending_settings_tab');
+      if (pending) {
+        sessionStorage.removeItem('typenova_pending_settings_tab');
+        return pending as 'gameplay' | 'visuals' | 'shaders' | 'system' | 'ai' | 'usage' | 'faq' | 'report';
+      }
+    } catch { /* ignore */ }
+    return 'visuals';
+  });
   const donationGoalPercent = getDonationProgressPercent();
   const [isDragging, setIsDragging] = useState(false);
   const [wallpaperFit, setWallpaperFit] = useState<'contain' | 'cover'>('contain');
@@ -613,9 +631,13 @@ export const SettingsModal = React.memo(function SettingsModal({
   };
   
   useEffect(() => {
-    const handler = (e: any) => {
-      if (e.detail && typeof e.detail === 'string') {
-        setActiveTab(e.detail as any);
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (detail && typeof detail === 'string') {
+        try {
+          sessionStorage.removeItem('typenova_pending_settings_tab');
+        } catch { /* ignore */ }
+        setActiveTab(detail as 'gameplay' | 'visuals' | 'shaders' | 'system' | 'ai' | 'usage' | 'faq' | 'report');
       }
     };
     window.addEventListener('open_settings_tab', handler);
@@ -624,20 +646,21 @@ export const SettingsModal = React.memo(function SettingsModal({
 
   const shaderConfig = useShaderConfig();
 
-  // AI Settings State
+  // AI Settings State (shared via SmartEngineContext)
   const engineConfig = useSmartEngineConfig();
   const {
-    byokKey, byokUrl, setByokUrl, byokModel,
-    selectedProvider, setSelectedProvider, isAmbiguousSk,
+    byokKey, byokUrl, byokModel,
+    selectedProvider, isAmbiguousSk,
     connectionStatus, connectionError, availableModels,
-    handleKeyChange, handleModelChange, handleProviderSelect,
+    handleKeyChange, handleModelChange, handleProviderSelect, handleUrlChange,
     persona, setPersona,
     debriefPolicy, setDebriefPolicy,
     latencyMs, isAutoFetching, engineTier,
     triggerAruPing, testConnection,
     keyPersistence, setKeyPersistence, clearKeyAndHistory,
+    usage, resetUsage,
   } = engineConfig;
-  
+
   const [showApiKey, setShowApiKey] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
@@ -645,58 +668,57 @@ export const SettingsModal = React.memo(function SettingsModal({
   const [pingReply, setPingReply] = useState<string | null>(null);
   const [pingLatency, setPingLatency] = useState<number | null>(null);
 
-  // Usage Tracker State
-  const [usageTokens, setUsageTokens] = useState(() => parseInt(localStorage.getItem(AI_KEYS.usageTokens) || '0', 10));
-  const [usageRequests, setUsageRequests] = useState(() => parseInt(localStorage.getItem(AI_KEYS.usageRequests) || '0', 10));
-  const [dailyTokens, setDailyTokens] = useState(() => parseInt(localStorage.getItem(AI_KEYS.dailyTokens) || '0', 10));
-  const [dailyRequests, setDailyRequests] = useState(() => parseInt(localStorage.getItem(AI_KEYS.dailyRequests) || '0', 10));
-  const [rollingUsage, setRollingUsage] = useState({ tokens: 0, requests: 0 });
-
-  const activeLimits = limitsForModel(byokModel);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const providerDropdownRef = useRef<HTMLDivElement | null>(null);
+  const modelDropdownRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const updateRolling = () => {
-      try {
-        const history: { ts: number; t: number; r: number }[] = JSON.parse(localStorage.getItem(AI_KEYS.rollingHistory) || '[]');
-        const now = Date.now();
-        const valid = history.filter(ev => now - ev.ts < 60000);
-        setRollingUsage({
-          tokens: valid.reduce((sum, ev) => sum + ev.t, 0),
-          requests: valid.reduce((sum, ev) => sum + ev.r, 0)
-        });
-      } catch {
-        setRollingUsage({ tokens: 0, requests: 0 });
+    scrollContainerRef.current?.scrollTo({ top: 0 });
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (!isDropdownOpen && !isModelDropdownOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (isDropdownOpen && providerDropdownRef.current && !providerDropdownRef.current.contains(target)) {
+        setIsDropdownOpen(false);
+      }
+      if (isModelDropdownOpen && modelDropdownRef.current && !modelDropdownRef.current.contains(target)) {
+        setIsModelDropdownOpen(false);
       }
     };
-    updateRolling();
-    const handleSync = () => {
-      setUsageTokens(parseInt(localStorage.getItem(AI_KEYS.usageTokens) || '0', 10));
-      setUsageRequests(parseInt(localStorage.getItem(AI_KEYS.usageRequests) || '0', 10));
-      setDailyTokens(parseInt(localStorage.getItem(AI_KEYS.dailyTokens) || '0', 10));
-      setDailyRequests(parseInt(localStorage.getItem(AI_KEYS.dailyRequests) || '0', 10));
-      updateRolling();
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        setIsDropdownOpen(false);
+        setIsModelDropdownOpen(false);
+      }
     };
-    window.addEventListener('storage', handleSync);
-    window.addEventListener('typenova_ai_sync', handleSync);
-    const interval = setInterval(updateRolling, 5000);
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc, true);
     return () => {
-      clearInterval(interval);
-      window.removeEventListener('storage', handleSync);
-      window.removeEventListener('typenova_ai_sync', handleSync);
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc, true);
     };
-  }, []);
+  }, [isDropdownOpen, isModelDropdownOpen]);
+
+  const {
+    totalTokens: usageTokens,
+    totalRequests: usageRequests,
+    dailyTokens,
+    dailyRequests,
+    minuteTokens,
+    minuteRequests,
+  } = usage;
+  const rollingUsage = { tokens: minuteTokens, requests: minuteRequests };
+
+  const activeLimits = limitsForModel(byokModel);
+  const modelSpecs = specsForModel(byokModel, selectedProvider);
 
   const resetUsageStats = () => {
-    localStorage.setItem(AI_KEYS.usageTokens, '0');
-    localStorage.setItem(AI_KEYS.usageRequests, '0');
-    localStorage.setItem(AI_KEYS.dailyTokens, '0');
-    localStorage.setItem(AI_KEYS.dailyRequests, '0');
-    localStorage.setItem(AI_KEYS.rollingHistory, '[]');
-    setUsageTokens(0);
-    setUsageRequests(0);
-    setDailyTokens(0);
-    setDailyRequests(0);
-    setRollingUsage({ tokens: 0, requests: 0 });
+    resetUsage();
     toast.success('Local usage stats reset.');
   };
 
@@ -913,7 +935,7 @@ export const SettingsModal = React.memo(function SettingsModal({
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
               ONLINE
             </span>
-            <span>TYPENOVA 3.1</span>
+            <span>TYPENOVA {APP_VERSION.toUpperCase()}</span>
           </div>
           <motion.button
             whileHover={{ scale: 1.02, x: -3 }}
@@ -979,7 +1001,7 @@ export const SettingsModal = React.memo(function SettingsModal({
           </motion.button>
         </header>
 
-        <div className="min-h-0 w-full max-w-[1600px] flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 pb-12 custom-scrollbar sm:px-6 sm:py-6 sm:pb-14 lg:px-10">
+        <div ref={scrollContainerRef} className="min-h-0 w-full max-w-[1600px] flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 pb-12 custom-scrollbar sm:px-6 sm:py-6 sm:pb-14 lg:px-10">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={activeTab}
@@ -2083,7 +2105,7 @@ export const SettingsModal = React.memo(function SettingsModal({
                           whileTap={{ scale: 0.95 }}
                           onClick={resetDisplayScale}
                           className="px-2.5 py-1 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-400 hover:text-white text-[10px] font-mono flex items-center gap-1 cursor-pointer transition-colors shadow-sm"
-                          title="Reset display scale to 100%"
+                          title={`Reset display scale to ${DEFAULT_DISPLAY_SCALE}%`}
                         >
                           <RotateCcw size={10} /> Reset
                         </motion.button>
@@ -2122,7 +2144,7 @@ export const SettingsModal = React.memo(function SettingsModal({
                               : 'text-zinc-400 hover:border-white/25 hover:text-white'
                           }`}
                         >
-                          {preset}%{preset === 100 ? ' (Default)' : ''}
+                          {preset}%{preset === DEFAULT_DISPLAY_SCALE ? ' (Default)' : ''}
                         </motion.button>
                       );
                     })}
@@ -3202,7 +3224,7 @@ export const SettingsModal = React.memo(function SettingsModal({
             )}
 
             {activeTab === 'ai' && (
-              <div className="flex flex-col max-w-4xl mx-auto pb-6 space-y-8 animate-in fade-in duration-300">
+              <div className="flex flex-col max-w-4xl mx-auto pb-16 space-y-8 animate-in fade-in duration-300">
                 
                 {/* ── 1. ARU NEURAL CORE STATUS & LIVE HEALTH ── */}
                 <div
@@ -3227,7 +3249,7 @@ export const SettingsModal = React.memo(function SettingsModal({
                       <div>
                         <div className="flex items-center gap-2">
                           <h4 className="text-base font-black text-white tracking-wide uppercase">
-                            Aru Neural Engine
+                            Aru AI Engine
                           </h4>
                           <span
                             className="px-2.5 py-0.5 rounded-full text-[9px] font-mono font-black tracking-widest uppercase border"
@@ -3237,7 +3259,7 @@ export const SettingsModal = React.memo(function SettingsModal({
                               color: `rgb(${theme.glowPrimary})`,
                             }}
                           >
-                            V3.1 CORE
+                            {APP_VERSION.toUpperCase()}
                           </span>
                         </div>
                         <p className="text-xs text-zinc-400 mt-0.5">
@@ -3268,7 +3290,7 @@ export const SettingsModal = React.memo(function SettingsModal({
                           }
                         }}
                         disabled={pingStatus === 'running'}
-                        className="px-4 py-2 rounded-xl text-xs font-bold tracking-wide uppercase flex items-center justify-center gap-2 cursor-pointer transition-all border w-full md:w-auto"
+                        className="px-4 py-2 rounded-xl text-xs font-bold tracking-wide uppercase flex items-center justify-center gap-2 cursor-pointer transition-all border w-full md:w-auto whitespace-nowrap shrink-0"
                         style={{
                           backgroundColor: `rgba(${theme.glowPrimary}, 0.15)`,
                           borderColor: `rgba(${theme.glowPrimary}, 0.4)`,
@@ -3353,7 +3375,7 @@ export const SettingsModal = React.memo(function SettingsModal({
                       <div className="flex-1">
                         <div className="flex items-center justify-between font-mono text-[10px] opacity-75 mb-0.5">
                           <span>ARU RESPONSE ({pingLatency}ms)</span>
-                          <span>{pingStatus === 'success' ? 'CALIBRATED' : 'FAULT'}</span>
+                          <span>{pingStatus === 'success' ? 'CONNECTED' : 'ERROR'}</span>
                         </div>
                         <p className="font-medium italic">"{pingReply}"</p>
                       </div>
@@ -3419,8 +3441,8 @@ export const SettingsModal = React.memo(function SettingsModal({
                                   <span className="text-xs font-black tracking-wide text-white uppercase block">
                                     {p.name}
                                   </span>
-                                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-wider">
-                                    {p.badge}
+                                  <span className="text-[10px] font-mono text-zinc-400">
+                                    {p.subtitle}
                                   </span>
                                 </div>
                               </div>
@@ -3448,7 +3470,7 @@ export const SettingsModal = React.memo(function SettingsModal({
                 <div className="p-5 rounded-2xl border border-white/5 bg-white/[0.03] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                   <div>
                     <span className="font-bold tracking-wide text-xs text-white block">
-                      Post-Match Neuro-Debrief Policy
+                      Post-Match Debrief Policy
                     </span>
                     <span className="text-[11px] font-medium text-zinc-400 mt-0.5 block leading-relaxed">
                       Choose when Aru evaluates your performance on the post-match Results screen.
@@ -3466,7 +3488,7 @@ export const SettingsModal = React.memo(function SettingsModal({
                         <button
                           key={item.id}
                           onClick={() => setDebriefPolicy(item.id as DebriefPolicy)}
-                          className={`relative flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer select-none ${
+                          className={`relative flex-1 sm:flex-initial px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer select-none whitespace-nowrap ${
                             isItemActive ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
                           }`}
                         >
@@ -3540,11 +3562,6 @@ export const SettingsModal = React.memo(function SettingsModal({
                           type="button"
                           onClick={() => {
                             clearKeyAndHistory();
-                            setUsageTokens(0);
-                            setUsageRequests(0);
-                            setDailyTokens(0);
-                            setDailyRequests(0);
-                            setRollingUsage({ tokens: 0, requests: 0 });
                             toast.success('AI credentials and local session cache erased.');
                           }}
                           className="px-2.5 py-1.5 rounded-xl border border-red-500/20 bg-red-500/10 hover:bg-red-500/20 text-red-400 text-[10px] font-bold tracking-wider uppercase transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
@@ -3634,21 +3651,26 @@ export const SettingsModal = React.memo(function SettingsModal({
                           {showApiKey ? <EyeOff size={14} /> : <Eye size={14} />}
                         </button>
                         <button
-                          onClick={() => {
-                            if (byokKey.trim()) {
-                              testConnection(byokKey, byokUrl);
-                              toast.success('API Key validated & saved!');
+                          type="button"
+                          onClick={async () => {
+                            if (!byokKey.trim()) {
+                              toast.info('Enter an API key first.');
+                              return;
+                            }
+                            const res = await testConnection(byokKey, byokUrl);
+                            if (res.ok) {
+                              toast.success(`API Key verified (${res.modelCount} models)`);
                             } else {
-                              toast('Key cleared.');
+                              toast.error('API Key test failed', { description: res.error });
                             }
                           }}
-                          className="px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer"
+                          className="px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer whitespace-nowrap"
                           style={{
                             backgroundColor: `rgba(${theme.glowPrimary}, 0.2)`,
                             color: `rgb(${theme.glowPrimary})`,
                           }}
                         >
-                          SAVE & TEST
+                          SAVE &amp; TEST
                         </button>
                       </div>
                     </div>
@@ -3670,7 +3692,7 @@ export const SettingsModal = React.memo(function SettingsModal({
                         </span>
                       )}
                     </label>
-                    <div className="relative">
+                    <div ref={modelDropdownRef} className="relative">
                       <input
                         type="text"
                         value={byokModel}
@@ -3684,6 +3706,7 @@ export const SettingsModal = React.memo(function SettingsModal({
                       />
                       {availableModels.length > 0 && (
                         <button
+                          type="button"
                           onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
                           className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-white transition-colors cursor-pointer"
                         >
@@ -3692,7 +3715,7 @@ export const SettingsModal = React.memo(function SettingsModal({
                       )}
 
                       {isModelDropdownOpen && availableModels.length > 0 && (
-                        <div className="absolute top-full mt-2 w-full max-h-56 overflow-y-auto bg-zinc-950/95 backdrop-blur-2xl border border-white/15 rounded-2xl shadow-2xl z-[100] overflow-hidden custom-scrollbar">
+                        <div className="absolute top-full mt-2 w-full max-h-56 overflow-y-auto bg-[#09090d] border border-white/15 rounded-2xl shadow-2xl z-[100] custom-scrollbar">
                           {(() => {
                             const isExactMatch = availableModels.some(m => m.toLowerCase() === byokModel.toLowerCase());
                             const displayedModels = isExactMatch
@@ -3741,18 +3764,14 @@ export const SettingsModal = React.memo(function SettingsModal({
                       <input
                         type="url"
                         value={byokUrl}
-                        onChange={(e) => {
-                          setByokUrl(e.target.value);
-                          localStorage.setItem(AI_KEYS.byokUrl, e.target.value);
-                          const preset = PROVIDER_PRESETS.find(p => p.url === e.target.value && p.id !== 'custom');
-                          setSelectedProvider(preset ? preset.id : 'custom');
-                        }}
+                        onChange={(e) => handleUrlChange(e.target.value)}
                         placeholder="https://api.groq.com/openai/v1"
                         className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 pr-36 text-sm font-mono text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-white/30 transition-all font-medium"
                       />
 
-                      <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
+                      <div ref={providerDropdownRef} className="absolute right-2.5 top-1/2 -translate-y-1/2">
                         <button
+                          type="button"
                           onClick={() => setIsDropdownOpen(!isDropdownOpen)}
                           className="px-3.5 py-2 bg-white/10 hover:bg-white/15 text-xs font-bold text-zinc-200 rounded-xl border border-white/10 transition-colors flex items-center gap-1.5 cursor-pointer"
                         >
@@ -3761,7 +3780,7 @@ export const SettingsModal = React.memo(function SettingsModal({
                         </button>
 
                         {isDropdownOpen && (
-                          <div className="absolute right-0 top-full mt-2 w-52 bg-zinc-950/95 backdrop-blur-2xl border border-white/15 rounded-2xl shadow-2xl z-50 overflow-hidden">
+                          <div className="absolute right-0 bottom-full mb-2 w-56 bg-[#09090d] border border-white/20 rounded-2xl shadow-2xl z-[120] overflow-hidden">
                             {PROVIDER_PRESETS.map((preset) => (
                               <button
                                 key={preset.id}
@@ -3833,18 +3852,29 @@ export const SettingsModal = React.memo(function SettingsModal({
               </div>
             )}
 
-            {activeTab === 'usage' && (
-              <div className="flex flex-col w-full gap-6 animate-in fade-in duration-300">
+            {activeTab === 'usage' && (() => {
+              const tpmPct = activeLimits.tpm === Infinity ? 0 : Math.round((rollingUsage.tokens / activeLimits.tpm) * 100);
+              const rpmPct = activeLimits.rpm === Infinity ? 0 : Math.round((rollingUsage.requests / activeLimits.rpm) * 100);
+              const maxBurstPct = Math.max(tpmPct, rpmPct);
+              const burstState = maxBurstPct >= 90 ? 'High Load' : maxBurstPct >= 70 ? 'Elevated Load' : 'Nominal Load';
+              const healthPct = connectionStatus === 'error' ? 'Fault' : maxBurstPct >= 95 ? 'Throttled' : `${Math.max(5, 100 - Math.min(95, Math.round(maxBurstPct * 0.5)))}%`;
+              const healthSub = connectionStatus === 'error'
+                ? 'Provider check failed'
+                : maxBurstPct >= 90
+                  ? 'Approaching rate limit'
+                  : 'Zero throttle errors';
+              return (
+              <div className="flex flex-col w-full gap-5 animate-in fade-in duration-300">
                 {/* 1. TOP TELEMETRY STATUS & LIVE DIAGNOSTIC BAR */}
-                <div className="w-full bg-black/40 border border-white/10 rounded-2xl p-5 backdrop-blur-xl flex flex-col lg:flex-row lg:items-center justify-between gap-5 shadow-2xl relative overflow-hidden">
+                <div className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 backdrop-blur-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-2xl relative overflow-hidden">
                   <div
                     className="absolute top-0 right-0 w-96 h-96 rounded-full blur-3xl pointer-events-none opacity-20"
                     style={{ backgroundColor: `rgb(${theme.glowPrimary})` }}
                   />
 
-                  <div className="flex items-center gap-4 relative z-10">
+                  <div className="flex items-center gap-3.5 relative z-10">
                     <div
-                      className="w-12 h-12 rounded-2xl flex items-center justify-center border shadow-xl shrink-0"
+                      className="w-11 h-11 rounded-2xl flex items-center justify-center border shadow-xl shrink-0"
                       style={{
                         backgroundColor: `rgba(${theme.glowPrimary}, 0.12)`,
                         borderColor: `rgba(${theme.glowPrimary}, 0.35)`,
@@ -3852,20 +3882,20 @@ export const SettingsModal = React.memo(function SettingsModal({
                         boxShadow: `0 0 25px rgba(${theme.glowPrimary}, 0.2)`,
                       }}
                     >
-                      <Activity size={22} />
+                      <Activity size={20} />
                     </div>
                     <div>
                       <div className="flex items-center gap-2 mb-0.5">
                         <span className="text-sm font-black tracking-wide text-white uppercase font-mono">
-                          Telemetry & Neural Rate Engine
+                          API Usage &amp; Rate Limits
                         </span>
                         <span className="text-[9px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1.5">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                           Live Monitor
                         </span>
                       </div>
-                      <p className="text-xs text-zinc-400 leading-relaxed max-w-xl">
-                        Hardware session throughput, instantaneous token rate ceilings, and 24-hour quota telemetry.
+                      <p className="text-xs text-zinc-400 leading-snug max-w-xl">
+                        Session usage, rolling minute rate limits, and 24-hour local token quotas.
                       </p>
                     </div>
                   </div>
@@ -3901,12 +3931,12 @@ export const SettingsModal = React.memo(function SettingsModal({
                     >
                       {pingStatus === 'running' ? (
                         <>
-                          <Loader2 size={13} className="animate-spin" /> Probing Neural Link...
+                          <Loader2 size={13} className="animate-spin" /> Testing Connection...
                         </>
                       ) : (
                         <>
                           <Zap size={13} className="fill-current" />
-                          {pingLatency ? `Probe Ping (${pingLatency}ms)` : 'Run Latency Probe'}
+                          {pingLatency ? `Ping (${pingLatency}ms)` : 'Run Ping Test'}
                         </>
                       )}
                     </motion.button>
@@ -3997,15 +4027,15 @@ export const SettingsModal = React.memo(function SettingsModal({
                   {/* Metric 6: Quota Health */}
                   <div className="bg-black/40 border border-white/10 backdrop-blur-xl rounded-2xl p-4 flex flex-col justify-between group hover:border-white/20 transition-all shadow-lg relative overflow-hidden">
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-[10px] font-mono font-bold tracking-wider uppercase text-emerald-400">Health</span>
-                      <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400">
+                      <span className={`text-[10px] font-mono font-bold tracking-wider uppercase ${connectionStatus === 'error' ? 'text-rose-400' : 'text-emerald-400'}`}>Health</span>
+                      <div className={`p-1.5 rounded-lg ${connectionStatus === 'error' ? 'bg-rose-500/10 text-rose-400' : 'bg-emerald-500/10 text-emerald-400'}`}>
                         <ShieldCheck size={14} />
                       </div>
                     </div>
-                    <div className="text-2xl font-mono font-black text-emerald-300 tracking-tight">
-                      100%
+                    <div className={`text-2xl font-mono font-black tracking-tight ${connectionStatus === 'error' ? 'text-rose-300' : 'text-emerald-300'}`}>
+                      {healthPct}
                     </div>
-                    <span className="text-[9px] text-zinc-500 font-mono mt-1">Zero throttle errors</span>
+                    <span className="text-[9px] text-zinc-500 font-mono mt-1">{healthSub}</span>
                   </div>
                 </div>
 
@@ -4022,8 +4052,14 @@ export const SettingsModal = React.memo(function SettingsModal({
                             Instantaneous 60-Second Burst Window
                           </span>
                         </div>
-                        <span className="text-[9px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold uppercase">
-                          Nominal Load
+                        <span className={`text-[9px] font-mono px-2.5 py-0.5 rounded-full border font-bold uppercase ${
+                          maxBurstPct >= 90
+                            ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                            : maxBurstPct >= 70
+                              ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                              : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                        }`}>
+                          {burstState}
                         </span>
                       </div>
 
@@ -4119,7 +4155,7 @@ export const SettingsModal = React.memo(function SettingsModal({
                           </span>
                         </div>
                         <span className="text-[9px] font-mono px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-300 border border-white/10 font-bold uppercase">
-                          Resets 00:00 UTC
+                          Resets Local Midnight
                         </span>
                       </div>
 
@@ -4215,19 +4251,19 @@ export const SettingsModal = React.memo(function SettingsModal({
                           <div className="p-2.5 rounded-xl bg-white/5 border border-white/5 flex flex-col">
                             <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-wider">Context Window</span>
                             <span className="text-xs font-mono font-bold text-white mt-0.5">
-                              131,072 Tokens
+                              {modelSpecs.contextWindow}
                             </span>
                           </div>
                           <div className="p-2.5 rounded-xl bg-white/5 border border-white/5 flex flex-col">
                             <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-wider">Max Output</span>
                             <span className="text-xs font-mono font-bold text-white mt-0.5">
-                              8,192 Tokens
+                              {modelSpecs.maxOutput}
                             </span>
                           </div>
                           <div className="p-2.5 rounded-xl bg-white/5 border border-white/5 flex flex-col">
-                            <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-wider">Free Token Rate</span>
+                            <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-wider">Tier Pricing</span>
                             <span className="text-xs font-mono font-bold text-emerald-400 mt-0.5">
-                              0$ Free Tier
+                              {modelSpecs.pricingLabel}
                             </span>
                           </div>
                         </div>
@@ -4245,7 +4281,7 @@ export const SettingsModal = React.memo(function SettingsModal({
                               <Crosshair size={11} style={{ color: `rgb(${theme.glowPrimary})` }} className="shrink-0" /> Weak-Key Clustering
                             </span>
                             <span className="inline-flex items-center gap-1.5 text-[10px] font-mono px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-300">
-                              <BarChart size={11} style={{ color: `rgb(${theme.glowPrimary})` }} className="shrink-0" /> Post-Match Neuro-Debriefs
+                              <BarChart size={11} style={{ color: `rgb(${theme.glowPrimary})` }} className="shrink-0" /> Post-Match Debriefs
                             </span>
                             <span className="inline-flex items-center gap-1.5 text-[10px] font-mono px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-300">
                               <ShieldCheck size={11} className="text-emerald-400 shrink-0" /> Zero-Cost Cloud BYOK
@@ -4265,14 +4301,14 @@ export const SettingsModal = React.memo(function SettingsModal({
                           />
                           <span className="text-[11px] font-mono text-zinc-300">
                             {pingStatus === 'success' && pingLatency
-                              ? `Probe Latency: ${pingLatency}ms`
+                              ? `Ping Latency: ${pingLatency}ms`
                               : pingStatus === 'running'
-                              ? 'Sending Neural Probe...'
-                              : 'Ready for Latency Probe'}
+                              ? 'Testing Connection...'
+                              : 'Ready for Ping Test'}
                           </span>
                         </div>
                         <span className="text-[9px] font-mono text-zinc-500">
-                          {byokKey ? 'BYOK Connected' : 'Guest Key Ready'}
+                          {byokKey ? 'BYOK Connected' : hasNativeAI() ? 'Chrome Nano Ready' : 'No Key Configured'}
                         </span>
                       </div>
                     </div>
@@ -4287,7 +4323,7 @@ export const SettingsModal = React.memo(function SettingsModal({
                     </div>
                     <div className="flex flex-col text-left">
                       <span className="text-xs font-mono font-bold text-zinc-200">
-                        100% Client-Side Hardware Telemetry
+                        100% Client-Side Tracking
                       </span>
                       <span className="text-[11px] text-zinc-500">
                         All token meters and requests are calculated locally in your browser storage. Zero tracking servers.
@@ -4306,7 +4342,8 @@ export const SettingsModal = React.memo(function SettingsModal({
                   </div>
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {activeTab === 'faq' && (
               <SettingsFAQPanel

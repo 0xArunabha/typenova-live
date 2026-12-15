@@ -57,9 +57,10 @@ export function ContactPanel() {
     try {
       if (supabase) {
         // Submit directly to bug_reports table in Supabase
+        const { data: sessionData } = await supabase.auth.getSession();
         const payload = {
-          user_id: email.trim() || 'anonymous_guest',
-          message: `[${category.toUpperCase()}] ${name ? `From: ${name} | ` : ''}${message.trim()}`,
+          user_id: sessionData?.session?.user?.id ?? null,
+          message: `[${category.toUpperCase()}] ${name ? `From: ${name} | ` : ''}${email ? `Email: ${email.trim()} | ` : ''}${message.trim()}`,
           screenshot_url: null,
           status: 'open',
           created_at: new Date().toISOString(),
@@ -105,7 +106,7 @@ export function ContactPanel() {
       {/* Community Quick Links */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
         <a
-          href="https://discord.gg/your-discord-invite"
+          href="https://github.com/0xArunabha/typenova-live/discussions"
           target="_blank"
           rel="noopener noreferrer"
           className="group flex items-center justify-between p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 hover:border-indigo-500/40 hover:bg-indigo-500/15 transition-all duration-300"
@@ -116,7 +117,7 @@ export function ContactPanel() {
             </div>
             <div>
               <div className="text-white font-semibold text-xs flex items-center gap-1.5">
-                Discord Community
+                Community Discussions
                 <ExternalLink size={11} className="text-indigo-400 opacity-60 group-hover:opacity-100 transition-opacity" />
               </div>
               <div className="text-zinc-400 text-[11px] font-mono">Chat with creators & typists</div>
@@ -407,7 +408,7 @@ export function FAQPanel() {
     },
     {
       q: 'How does Anti-Cheat and Ghost Racing work?',
-      a: 'Every high score submitted to Postgres is cryptographically analyzed against algorithmic delta pacing curves. This server-verified telemetry is saved as a "ghost pacing curve," enabling any player to race side-by-side against verified runs directly on the global leaderboard.',
+      a: 'Every high score submitted to Postgres is checked against algorithmic pacing curves. Verified runs are saved as a "ghost pacing curve," enabling any player to race side-by-side against verified runs directly on the global leaderboard.',
       icon: ShieldCheck,
       tag: 'Fair Play',
     },
@@ -419,16 +420,16 @@ export function FAQPanel() {
     },
     {
       q: 'How are my keystrokes and typing data protected?',
-      a: 'Under our strict Zero-Telemetry policy, your raw keystrokes are computed 100% client-side on your device and are never broadcast to any analytics server. Only authenticated cloud saves (high scores, Elo, unlocked cosmetics) sync to your personal account row in Supabase.',
+      a: 'Under our Zero-Tracking policy, your raw keystrokes stay 100% client-side on your device and are never sent to analytics servers. Only authenticated cloud saves (high scores, Elo, unlocked cosmetics) sync to your personal account row in Supabase.',
       icon: KeyRound,
-      tag: 'Privacy Protocol',
+      tag: 'Privacy Policy',
     },
   ];
 
   return (
     <div className="space-y-4 text-sm text-zinc-300 font-sans leading-relaxed">
       <p className="text-zinc-200 text-xs sm:text-sm mb-4">
-        Everything you need to know about TypeNova's architecture, security protocols, and competitive systems.
+        Everything you need to know about TypeNova's architecture, privacy practices, and competitive systems.
       </p>
 
       <div className="space-y-3">
@@ -609,7 +610,7 @@ export function SystemStatusPanel() {
               {renderBadge(overall === 'healthy' ? 'pass' : overall === 'degraded' ? 'warn' : 'fail')}
             </div>
             <div className="text-[11px] font-mono text-zinc-400 mt-0.5">
-              {lastCheckTime ? `Last probed: ${lastCheckTime.toLocaleTimeString()}` : 'Initializing telemetry...'}
+              {lastCheckTime ? `Last checked: ${lastCheckTime.toLocaleTimeString()}` : 'Initializing checks...'}
             </div>
           </div>
         </div>
@@ -768,7 +769,7 @@ export function SystemStatusPanel() {
         <div className="flex items-center justify-between">
           <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
             <Radio size={12} style={{ color: `rgb(${activeGlow})` }} />
-            <span>Telemetry Bus &amp; Signal Stream</span>
+            <span>System Signal Stream &amp; Event Log</span>
           </div>
           <span className="text-[10px] font-mono text-zinc-500">
             {signals.length} {signals.length === 1 ? 'event' : 'events'} captured

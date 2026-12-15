@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Brain, Zap, Target, RotateCcw, X, ArrowRight, Loader2, Bot } from 'lucide-react';
 import type { Theme } from '@/data/constants';
 import { getAruPersona, ARU_PERSONAS, type AruPersona } from '@/lib/aiClient';
+import { useOptionalSmartEngineConfig } from '@/context/SmartEngineContext';
 
 interface AIDrillResultsScreenProps {
   wpm: number;
@@ -23,9 +24,9 @@ const getFeedbackMessage = (acc: number, keys: string[], persona: AruPersona = '
     return `Pacing variance elevated on ${keysList}. Reduce velocity slightly to allow motor memory to stabilize.`;
   }
   if (persona === 'cyberpunk') {
-    if (acc >= 98) return `Telemetry optimal: 0% parity loss across ${keysList}. Transition latency normalized to baseline.`;
+    if (acc >= 98) return `Clean precision: 0% accuracy drop across ${keysList}. Transition timing looks steady.`;
     if (acc >= 90) return `Target cluster ${keysList} stabilized. Residual error rate at ${100 - acc}%.`;
-    return `Telemetry alert: latency outliers detected on ${keysList}. Another practice set will flatten the variance curve.`;
+    return `Timing spikes detected on ${keysList}. Another quick set will smooth out transition delays.`;
   }
   if (persona === 'hype') {
     if (acc >= 98) return `Clean high-speed execution! High burst throughput locked in on ${keysList} at ${acc}% accuracy.`;
@@ -50,7 +51,8 @@ export function AIDrillResultsScreen({
   onExit
 }: AIDrillResultsScreenProps) {
   
-  const personaKey = useMemo(() => getAruPersona(), []);
+  const engineConfig = useOptionalSmartEngineConfig();
+  const personaKey = engineConfig?.persona ?? getAruPersona();
   const persona = ARU_PERSONAS[personaKey] || ARU_PERSONAS.tactical;
   
   const feedbackMsg = useMemo(
@@ -84,7 +86,7 @@ export function AIDrillResultsScreen({
           </div>
 
           <h1 className="text-3xl md:text-4xl font-black tracking-tight mb-3 text-white drop-shadow-sm uppercase">
-            Aru Neuro-Drill Complete
+            Smart Drill Complete
           </h1>
 
           <div

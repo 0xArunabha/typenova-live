@@ -17,7 +17,7 @@ export const LANDING_CARDS: Record<string, LandingCardItem> = {
     id: 'terms',
     title: 'Terms of Service',
     category: 'Legal Protocol',
-    badge: 'MIT Open Source',
+    badge: 'GPLv3 Open Source',
     tagline: 'Last Updated: August 2026',
     icon: 'gavel',
     bannerGradient: 'from-cyan-950 via-slate-900 to-black',

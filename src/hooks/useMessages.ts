@@ -53,82 +53,105 @@ export function useMessages({ supabase, userId }: { supabase: SupabaseClient | n
   useEffect(() => {
     if (!supabase || !userId) return;
 
-    // Subscribe to new messages where we are either sender or receiver
-    const channel = supabase.channel(`direct_messages_${userId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'direct_messages',
-          filter: `receiver_id=eq.${userId}`
-        },
-        (payload) => {
-          const newMsg = payload.new as DirectMessage;
-          setMessages(prev => {
-             if (prev.some(m => m.id === newMsg.id)) return prev;
-             return [...prev, newMsg];
-          });
-          setUnreadCounts(prev => ({
-            ...prev,
-            [newMsg.sender_id]: (prev[newMsg.sender_id] || 0) + 1
-          }));
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'direct_messages',
-          filter: `sender_id=eq.${userId}`
-        },
-        (payload) => {
-          const newMsg = payload.new as DirectMessage;
-          setMessages(prev => {
-             if (prev.some(m => m.id === newMsg.id)) return prev;
-             return [...prev, newMsg];
-          });
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'direct_messages',
-          filter: `sender_id=eq.${userId}`
-        },
-        (payload) => {
-          const updatedMsg = payload.new as DirectMessage;
-          setMessages(prev => prev.map(m => m.id === updatedMsg.id ? updatedMsg : m));
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'direct_messages',
-          filter: `receiver_id=eq.${userId}`
-        },
-        (payload) => {
-          const updatedMsg = payload.new as DirectMessage;
-          setMessages(prev => prev.map(m => m.id === updatedMsg.id ? updatedMsg : m));
-          if (updatedMsg.read) {
-             setUnreadCounts(prev => {
+    // Use a unique topic name per subscription to prevent channel collisions in Realtime client
+    // when re-subscribing, under React StrictMode, or during component re-mounts.
+    const channelTopic = `dm_${userId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    let channel: any = null;
+
+    try {
+      channel = supabase.channel(channelTopic)
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'direct_messages',
+            filter: `receiver_id=eq.${userId}`
+          },
+          (payload) => {
+            const newMsg = payload.new as DirectMessage;
+            if (!newMsg || !newMsg.id) return;
+            setMessages(prev => {
+              if (prev.some(m => m.id === newMsg.id)) return prev;
+              return [...prev, newMsg];
+            });
+            setUnreadCounts(prev => ({
+              ...prev,
+              [newMsg.sender_id]: (prev[newMsg.sender_id] || 0) + 1
+            }));
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'direct_messages',
+            filter: `sender_id=eq.${userId}`
+          },
+          (payload) => {
+            const newMsg = payload.new as DirectMessage;
+            if (!newMsg || !newMsg.id) return;
+            setMessages(prev => {
+              if (prev.some(m => m.id === newMsg.id)) return prev;
+              return [...prev, newMsg];
+            });
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'direct_messages',
+            filter: `sender_id=eq.${userId}`
+          },
+          (payload) => {
+            const updatedMsg = payload.new as DirectMessage;
+            if (!updatedMsg || !updatedMsg.id) return;
+            setMessages(prev => prev.map(m => m.id === updatedMsg.id ? updatedMsg : m));
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'direct_messages',
+            filter: `receiver_id=eq.${userId}`
+          },
+          (payload) => {
+            const updatedMsg = payload.new as DirectMessage;
+            if (!updatedMsg || !updatedMsg.id) return;
+            setMessages(prev => prev.map(m => m.id === updatedMsg.id ? updatedMsg : m));
+            if (updatedMsg.read) {
+              setUnreadCounts(prev => {
                 const count = (prev[updatedMsg.sender_id] || 0) - 1;
                 return { ...prev, [updatedMsg.sender_id]: Math.max(0, count) };
-             });
+              });
+            }
           }
-        }
-      )
-      .subscribe();
+        )
+        .subscribe((status) => {
+          if (status === 'CHANNEL_ERROR') {
+            console.warn('[useMessages] Direct messages realtime channel error');
+          }
+        });
 
-    channelRef.current = channel;
+      channelRef.current = channel;
+    } catch (err) {
+      console.warn('[useMessages] Failed to initialize realtime subscription:', err);
+    }
 
     return () => {
-      supabase.removeChannel(channel);
+      if (channel && supabase) {
+        try {
+          supabase.removeChannel(channel);
+        } catch (err) {
+          console.warn('[useMessages] Error removing channel:', err);
+        }
+      }
+      channelRef.current = null;
     };
   }, [supabase, userId]);
 
@@ -180,3 +203,6 @@ export function useMessages({ supabase, userId }: { supabase: SupabaseClient | n
     markAsRead,
   };
 }
+
+export type UseMessagesReturn = ReturnType<typeof useMessages>;
+

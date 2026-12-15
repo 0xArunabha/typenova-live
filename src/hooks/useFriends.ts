@@ -15,6 +15,8 @@ export interface FriendData {
   avatar_id?: string;
 }
 
+const escapeIlike = (str: string) => str.trim().replace(/[\\%_]/g, (m) => `\\${m}`);
+
 export const useFriends = ({ supabase, session, username }: UseFriendsOptions) => {
   const [friends, setFriends] = useState<FriendData[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<string[]>([]);
@@ -80,17 +82,37 @@ export const useFriends = ({ supabase, session, username }: UseFriendsOptions) =
         });
 
         const idArray = Array.from(idSet);
-        const profilesList = [];
         const chunkSize = 40;
-        for (let i = 0; i < idArray.length; i += chunkSize) {
-          const chunk = idArray.slice(i, i + chunkSize);
-          const { data: chunkData, error: profErr } = await supabase
-            .from('profiles')
-            .select('id, username, last_seen, elo')
-            .in('id', chunk);
-          if (profErr) throw profErr;
-          if (chunkData) profilesList.push(...chunkData);
-        }
+        const chunks = Array.from({ length: Math.ceil(idArray.length / chunkSize) }, (_, i) =>
+          idArray.slice(i * chunkSize, (i + 1) * chunkSize)
+        );
+
+        const [profilesResults, publicProfilesResults] = await Promise.all([
+          Promise.all(
+            chunks.map(chunk =>
+              supabase.from('profiles').select('id, username, last_seen, elo').in('id', chunk)
+            )
+          ),
+          Promise.all(
+            chunks.map(chunk =>
+              supabase.from('public_profiles').select('id, avatar_id').in('id', chunk)
+            )
+          ),
+        ]);
+
+        const profilesList: Array<{ id: string; username: string; last_seen?: string | null; elo?: number | null }> = [];
+        profilesResults.forEach(res => {
+          if (res.data) profilesList.push(...res.data);
+        });
+
+        const avatarMap: Record<string, string> = {};
+        publicProfilesResults.forEach(res => {
+          if (res.data) {
+            res.data.forEach((p: { id: string; avatar_id?: string | null }) => {
+              if (p.avatar_id) avatarMap[p.id] = p.avatar_id;
+            });
+          }
+        });
 
         const profileMap: Record<string, FriendData> = {};
         const now = new Date().getTime();
@@ -98,7 +120,13 @@ export const useFriends = ({ supabase, session, username }: UseFriendsOptions) =
           const lastSeenTime = p.last_seen ? new Date(p.last_seen).getTime() : 0;
           // Online if last_seen was within the last 2 minutes (120,000 ms)
           const isOnline = (now - lastSeenTime) < 120000;
-          profileMap[p.id] = { id: p.id, username: p.username, isOnline, elo: p.elo ?? 1000, avatar_id: 'default' }; 
+          profileMap[p.id] = {
+            id: p.id,
+            username: p.username,
+            isOnline,
+            elo: p.elo ?? 1000,
+            avatar_id: avatarMap[p.id] || 'default'
+          }; 
         });
 
 
@@ -166,7 +194,7 @@ export const useFriends = ({ supabase, session, username }: UseFriendsOptions) =
       const { data: profile, error: profileErr } = await supabase
         .from('profiles')
         .select('id, username')
-        .ilike('username', targetUsername)
+        .ilike('username', escapeIlike(targetUsername))
         .limit(1)
         .maybeSingle();
       
@@ -212,7 +240,7 @@ export const useFriends = ({ supabase, session, username }: UseFriendsOptions) =
       const { data: profile } = await supabase
         .from('profiles')
         .select('id')
-        .ilike('username', senderUsername)
+        .ilike('username', escapeIlike(senderUsername))
         .single();
         
       if (!profile) throw new Error('Sender profile not found');
@@ -244,7 +272,7 @@ export const useFriends = ({ supabase, session, username }: UseFriendsOptions) =
       const { data: profile } = await supabase
         .from('profiles')
         .select('id')
-        .ilike('username', targetUsername)
+        .ilike('username', escapeIlike(targetUsername))
         .single();
         
       if (!profile) throw new Error("User not found");
@@ -257,19 +285,11 @@ export const useFriends = ({ supabase, session, username }: UseFriendsOptions) =
           .eq('user_id', profile.id)
           .eq('friend_id', session.user.id);
       } else {
-        // Delete outgoing request OR accepted friendship
-        // Since we don't know who initiated an accepted friendship, try both directions
+        // Delete outgoing request OR accepted friendship with single bidirectional query
         await supabase
           .from('friendships')
           .delete()
-          .eq('user_id', session.user.id)
-          .eq('friend_id', profile.id);
-
-        await supabase
-          .from('friendships')
-          .delete()
-          .eq('user_id', profile.id)
-          .eq('friend_id', session.user.id);
+          .or(`and(user_id.eq.${session.user.id},friend_id.eq.${profile.id}),and(user_id.eq.${profile.id},friend_id.eq.${session.user.id})`);
       }
 
       setFriends(prev => prev.filter(u => u.username.toLowerCase() !== targetUsername.toLowerCase()));

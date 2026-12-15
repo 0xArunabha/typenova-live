@@ -9,6 +9,7 @@ import type { useGameConfig } from '@/hooks/useGameConfig';
 import type { useTypingEngine } from '@/hooks/useTypingEngine';
 import type { useParticles } from '@/hooks/useParticles';
 import type { RacerState } from '@/hooks/useRace';
+import { RaceTrack } from '@/components/RaceTrack';
 import { CyberSabotageDock } from '@/components/race/CyberSabotageDock';
 import type { ActiveHex, HexType } from '@/lib/sabotageEngine';
 
@@ -24,6 +25,9 @@ interface PracticeArenaProps {
   pbGhost: { wpm: number; samples: PaceSample[] } | null;
   /** Ghost Net rival armed from the mode board, if any. */
   rivalGhost: RivalPace | null;
+  racePlayers?: RacerState[];
+  raceSelfId?: string;
+  raceRoomCode?: string;
   otherRacePlayers: RacerState[];
   handleChangeLevel: (val: string) => void;
   handleLockedLevelClick: (lvl: Level) => void;
@@ -55,6 +59,9 @@ export const PracticeArena = memo(function PracticeArena({
   mutatable,
   pbGhost,
   rivalGhost,
+  racePlayers = [],
+  raceSelfId = '',
+  raceRoomCode = '',
   otherRacePlayers,
   dictationSpokenIndex = 0,
   handleChangeLevel,
@@ -94,7 +101,7 @@ export const PracticeArena = memo(function PracticeArena({
           levelOptions={levelOptions}
           lengthLocked={lengthLocked}
           mutatable={mutatable}
-          shouldHideClutter={shouldHideClutter}
+          shouldHideClutter={shouldHideClutter || raceActive}
           handleChangeLevel={handleChangeLevel}
           handleLockedLevelClick={handleLockedLevelClick}
           handleChangeCountOrDuration={handleChangeCountOrDuration}
@@ -139,7 +146,7 @@ export const PracticeArena = memo(function PracticeArena({
         {/* Mode toggles — clean floating glass modifier dock.
             `flex-wrap` so eight buttons wrap instead of forcing the arena wider
             than the viewport on phones. */}
-        {!shouldHideClutter && (
+        {!shouldHideClutter && !raceActive && (
           <div className="w-full flex justify-center items-center relative z-[var(--z-content-pop)] mb-4 sm:mb-5">
             <div className="flex flex-wrap justify-center items-center gap-1.5 px-3 sm:px-4 py-1.5 glass-panel !bg-black/60 border border-white/15 backdrop-blur-2xl rounded-full text-zinc-400 shadow-xl">
               <button
@@ -255,12 +262,28 @@ export const PracticeArena = memo(function PracticeArena({
           </div>
         )}
 
+        {raceActive && racePlayers.length > 0 && raceSelfId && (
+          <RaceTrack
+            players={racePlayers}
+            selfId={raceSelfId}
+            theme={theme}
+            roomCode={raceRoomCode}
+            targetLength={typing.targetText.length}
+            myProgress={typing.targetText.length > 0 ? (typing.input.length / typing.targetText.length) * 100 : 0}
+            myWpm={typing.wpm}
+            myAccuracy={typing.accuracy}
+            phase={typing.phase}
+            countdown={typing.countdownTimer}
+          />
+        )}
+
         {raceActive && sabotageEnabled !== false && onCastHex && (
           <CyberSabotageDock
             hexEnergy={hexEnergy}
             activeHexes={activeHexes}
             onCastHex={onCastHex}
             theme={theme}
+            disabled={typing.phase === 'COUNTDOWN' || typing.phase === 'FINISHED'}
             playSfx={playSfx}
           />
         )}

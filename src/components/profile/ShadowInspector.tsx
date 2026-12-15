@@ -31,15 +31,15 @@ export function ShadowInspector({
   const glowPrimary = theme?.glowPrimary || '34, 211, 238';
   const glowSecondary = theme?.glowSecondary || '99, 102, 241';
 
-  // Cadence status badge
+  // Rhythm sync badge
   const cadenceStatus =
     auditoryFluidity >= 85
-      ? { label: 'TIGHT SYNCHRONIZATION', color: 'text-emerald-300', bg: 'bg-emerald-500/10 border-emerald-500/30' }
+      ? { label: 'ON BEAT', color: 'text-emerald-300', bg: 'bg-emerald-500/10 border-emerald-500/30' }
       : auditoryFluidity >= 70
-      ? { label: 'STEADY EAR-TO-FINGER', color: 'text-sky-300', bg: 'bg-sky-500/10 border-sky-500/30' }
+      ? { label: 'STEADY SYNC', color: 'text-sky-300', bg: 'bg-sky-500/10 border-sky-500/30' }
       : auditoryFluidity >= 50
-      ? { label: 'AUDITORY BUFFER DRIFT', color: 'text-amber-300', bg: 'bg-amber-500/10 border-amber-500/30' }
-      : { label: 'HEAVY STREAM LAG', color: 'text-rose-300', bg: 'bg-rose-500/10 border-rose-500/30' };
+      ? { label: 'SLIGHT LAG', color: 'text-amber-300', bg: 'bg-amber-500/10 border-amber-500/30' }
+      : { label: 'FALLING BEHIND', color: 'text-rose-300', bg: 'bg-rose-500/10 border-rose-500/30' };
 
   const syncPercent = Math.round((synchronizedWords / Math.max(1, totalWordsShadowed)) * 100);
 
@@ -77,7 +77,7 @@ export function ShadowInspector({
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-base md:text-lg font-black tracking-wider uppercase text-white">
-                AUDITORY TRANSCRIPTION SHADOWING
+                AUDIO DICTATION TIMING
               </h3>
               <span
                 className={`text-[9px] font-black tracking-widest px-2.5 py-0.5 rounded-full border uppercase ${cadenceStatus.bg} ${cadenceStatus.color}`}
@@ -86,7 +86,7 @@ export function ShadowInspector({
               </span>
             </div>
             <p className="text-xs text-zinc-400 font-medium">
-              Ear-to-finger synchronization at {speedMultiplier}x vocalized speech rate
+              Typing sync at {speedMultiplier}x playback speed
             </p>
           </div>
         </div>
@@ -110,29 +110,29 @@ export function ShadowInspector({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6 relative z-10">
         <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 flex flex-col justify-between">
           <span className="text-[10px] font-black tracking-widest text-zinc-400 uppercase flex items-center gap-1.5">
-            <Zap size={12} style={{ color: `rgb(${glowPrimary})` }} /> Ear-to-Finger Latency
+            <Zap size={12} style={{ color: `rgb(${glowPrimary})` }} /> Reaction Delay
           </span>
           <div className="text-2xl sm:text-3xl font-black text-white font-mono my-1">
             {meanLagMs} <span className="text-xs text-zinc-500 font-bold">MS</span>
           </div>
           <span className="text-[10px] text-zinc-500">
-            Median: {medianLagMs}ms {meanLagMs < 0 ? '(Anticipating)' : '(Trailing)'}
+            Median: {medianLagMs}ms {meanLagMs < 0 ? '(Ahead)' : '(Behind)'}
           </span>
         </div>
 
         <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 flex flex-col justify-between">
           <span className="text-[10px] font-black tracking-widest text-zinc-400 uppercase flex items-center gap-1.5">
-            <Waves size={12} className="text-emerald-400" /> Auditory Fluidity
+            <Waves size={12} className="text-emerald-400" /> Sync Stability
           </span>
           <div className="text-2xl sm:text-3xl font-black text-white font-mono my-1">
             {auditoryFluidity}<span className="text-xs text-zinc-500 font-bold">%</span>
           </div>
-          <span className="text-[10px] text-zinc-500">Audio buffer stability index</span>
+          <span className="text-[10px] text-zinc-500">How steady your timing stayed</span>
         </div>
 
         <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 flex flex-col justify-between">
           <span className="text-[10px] font-black tracking-widest text-zinc-400 uppercase flex items-center gap-1.5">
-            <Activity size={12} className="text-sky-400" /> Synchronized Words
+            <Activity size={12} className="text-sky-400" /> In-Sync Words
           </span>
           <div className="text-2xl sm:text-3xl font-black text-white font-mono my-1">
             {syncPercent}<span className="text-xs text-zinc-500 font-bold">%</span>
@@ -142,13 +142,13 @@ export function ShadowInspector({
 
         <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 flex flex-col justify-between">
           <span className="text-[10px] font-black tracking-widest text-zinc-400 uppercase flex items-center gap-1.5">
-            <FastForward size={12} style={{ color: `rgb(${glowSecondary})` }} /> Catch-Up Peak
+            <FastForward size={12} style={{ color: `rgb(${glowSecondary})` }} /> Catch-Up Speed
           </span>
           <div className="text-2xl sm:text-3xl font-black text-white font-mono my-1">
             {catchupBurstWpm > 0 ? catchupBurstWpm : '—'}{' '}
             {catchupBurstWpm > 0 && <span className="text-xs text-zinc-500 font-bold">WPM</span>}
           </div>
-          <span className="text-[10px] text-zinc-500">Burst speed while closing lag</span>
+          <span className="text-[10px] text-zinc-500">Top speed when catching up</span>
         </div>
       </div>
 
@@ -157,7 +157,7 @@ export function ShadowInspector({
         <div className="relative z-10">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[10px] font-black tracking-widest text-zinc-400 uppercase">
-              SPEECH-TO-KEYSTROKE SYNCHRONIZATION TIMELINE
+              WORD-BY-WORD TIMING TIMELINE
             </span>
           </div>
 

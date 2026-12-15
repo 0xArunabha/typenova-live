@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
-import { NOVICE_SENTENCES } from '@/data/constants';
+import { NOVICE_SENTENCES, ADEPT_SENTENCES, MASTER_SENTENCES } from '@/data/constants';
 import { toast } from 'sonner';
-import { chatCompletion, hasAIKey } from '@/lib/aiClient';
+import { chatCompletion, hasAIKey, stripReasoningTags } from '@/lib/aiClient';
 import {
   sanitizeDrillText, targetChars, targetDigraphs, ensureTargets,
   ensureWordTargets, targetWords, buildProceduralWordDrill,
@@ -13,8 +13,7 @@ type WindowAI = {
 };
 
 function stripThinking(raw: string): string {
-  if (!raw) return '';
-  return raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  return stripReasoningTags(raw);
 }
 
 export function useSmartDrills() {
@@ -25,29 +24,81 @@ export function useSmartDrills() {
     const singleTargets = targetChars(weakTargets);
     const digraphTargets = targetDigraphs(weakTargets);
     const allTargets = [...digraphTargets, ...singleTargets];
+    const wantsPunctuation = singleTargets.some(t => /[^a-z0-9]/.test(t));
 
-    // 1. Gather all words from NOVICE_SENTENCES.
-    const allWords = NOVICE_SENTENCES.flatMap(sentence =>
-      sentence.split(/\s+/).map(w => w.replace(/[^a-z0-9]/gi, '').toLowerCase())
-    ).filter(w => w.length > 0);
+    const corpus = wantsPunctuation
+      ? [...ADEPT_SENTENCES, ...MASTER_SENTENCES, ...NOVICE_SENTENCES]
+      : [...NOVICE_SENTENCES, ...ADEPT_SENTENCES];
 
-    // 2. Find words that contain ANY of the targets (digraphs or single keys)
-    const targetWords = allWords.filter(word =>
-      allTargets.some(target => word.includes(target))
+    const cleanCorpusWords = Array.from(
+      new Set(
+        corpus
+          .flatMap(s => s.split(/\s+/).map(w => w.replace(/[^a-z0-9'-]/gi, '').toLowerCase()))
+          .filter(w => w.length >= 3)
+      )
     );
 
-    // 3. Fallback pool with immutable safety guarantees
-    const fallbackBase = allWords.length > 0 ? allWords : ['the', 'quick', 'brown', 'fox', 'jumps', 'over', 'the', 'lazy', 'dog'];
-    const pool = targetWords.length >= 10 ? targetWords : fallbackBase;
+    // 1. Score full sentences by target coverage (distinct targets hit) + density
+    const scoredSentences = corpus
+      .map(sentence => {
+        const lower = sentence.toLowerCase();
+        let score = 0;
+        let distinctHits = 0;
+        for (const d of digraphTargets) {
+          if (lower.includes(d)) {
+            distinctHits++;
+            score += 6;
+          }
+        }
+        for (const c of singleTargets) {
+          const count = lower.split(c).length - 1;
+          if (count > 0) {
+            distinctHits++;
+            score += Math.min(4, count) * 2;
+          }
+        }
+        return { sentence, score: score + distinctHits * 4 };
+      })
+      .sort((a, b) => b.score - a.score);
 
-    // 4. Stitch together ~15 random words
-    const drillWords: string[] = [];
-    for (let i = 0; i < 15; i++) {
-      const randomIndex = Math.floor(Math.random() * pool.length);
-      drillWords.push(pool[randomIndex] || 'practice');
+    const topPool = scoredSentences.slice(0, Math.min(5, scoredSentences.length));
+    const leadSentence =
+      topPool[Math.floor(Math.random() * topPool.length)]?.sentence ||
+      NOVICE_SENTENCES[0] ||
+      'the quick brown fox jumps over the lazy dog';
+
+    const baseWords = sanitizeDrillText(leadSentence)
+      .split(/\s+/)
+      .map(w => (wantsPunctuation ? w : w.replace(/[^a-z0-9'-]/gi, '')))
+      .filter(Boolean)
+      .slice(0, 9);
+
+    // 2. Rank corpus words by how many distinct targets they contain
+    const rankedWords = cleanCorpusWords
+      .map(word => {
+        let hits = 0;
+        for (const d of digraphTargets) if (word.includes(d)) hits += 3;
+        for (const c of singleTargets) if (word.includes(c)) hits += 1;
+        return { word, hits };
+      })
+      .filter(item => item.hits > 0)
+      .sort((a, b) => b.hits - a.hits);
+
+    const highDensityPool =
+      rankedWords.length >= 6
+        ? rankedWords.slice(0, 24).map(r => r.word)
+        : cleanCorpusWords;
+
+    while (baseWords.length < 16 && highDensityPool.length > 0) {
+      const pick = highDensityPool[Math.floor(Math.random() * highDensityPool.length)];
+      if (pick && baseWords[baseWords.length - 1] !== pick) {
+        baseWords.push(pick);
+      } else if (highDensityPool.length === 1) {
+        baseWords.push(pick);
+      }
     }
 
-    return ensureTargets(drillWords.join(' '), allTargets);
+    return ensureTargets(baseWords.join(' '), allTargets, cleanCorpusWords);
   };
 
   const generateDrill = useCallback(async (weakTargets: string[]): Promise<{ text: string, engine: 'cloud' | 'ai' | 'procedural' }> => {

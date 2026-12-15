@@ -154,9 +154,18 @@ export function TypingController({
         typing.isFinishingRef.current = false;
       }
 
-      // During an active multiplayer race, swallow ESC/TAB so a mid-race abort
-      // can't desync the room or shift focus; typing still flows through below.
-      if (raceActive && (e.key === 'Escape' || e.key === 'Tab')) { e.preventDefault(); return; }
+      // During an active multiplayer race, swallow ESC and non-indent TAB so a mid-race
+      // abort can't desync the room, while still allowing Tab indent inside CODE mode.
+      const allowCodeRaceTab =
+        raceActive &&
+        e.key === 'Tab' &&
+        currentPhase === 'TYPING' &&
+        cfg.level === 'CODE' &&
+        typing.inputRef.current.length > 0;
+      if (raceActive && (e.key === 'Escape' || (e.key === 'Tab' && !allowCodeRaceTab))) {
+        e.preventDefault();
+        return;
+      }
 
       // Caps lock detection
       if (e.getModifierState && e.getModifierState('CapsLock')) typing.setCapsLock(true);

@@ -6,6 +6,8 @@ import { isChunkLoadError } from '@/lib/lazyWithRetry';
 interface Props {
   children: ReactNode;
   onReset?: () => void;
+  title?: string;
+  description?: string;
 }
 
 interface State {
@@ -83,7 +85,7 @@ export class ErrorBoundary extends Component<Props, State> {
                   New Version Deployed
                 </h2>
                 <p className="text-xs text-zinc-400 mb-6 leading-relaxed">
-                  A new update of TypeNova was published while your session was active. Refreshing will load the latest components and telemetry modules.
+                  A new update of TypeNova was published while your session was active. Refreshing will load the latest modules and fixes.
                 </p>
 
                 <div className="w-full space-y-3">
@@ -109,10 +111,10 @@ export class ErrorBoundary extends Component<Props, State> {
                 </div>
 
                 <h2 className="text-xl font-bold text-white tracking-tight mb-2 uppercase">
-                  Result Render Error
+                  {this.props.title || 'Application Error'}
                 </h2>
                 <p className="text-xs text-zinc-400 mb-2 leading-relaxed">
-                  An unexpected error occurred while rendering the results screen.
+                  {this.props.description || 'An unexpected error occurred while rendering the interface.'}
                 </p>
                 {this.state.error && (
                   <div className="w-full text-left bg-black/50 p-3 rounded-lg border border-red-500/30 mb-6 overflow-auto max-h-48 text-[10px] text-red-300 font-mono">

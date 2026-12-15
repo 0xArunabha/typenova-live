@@ -426,10 +426,29 @@ export const TypingArea = memo<TypingAreaProps>(function TypingArea({
                 }}
               >
                 {phase === 'CONFIGURING' ? (
-                  // Zero-overhead soft frosted preview during configuration: 1 single DOM node with 120 FPS GPU blur
-                  <span className="text-zinc-300 select-none pointer-events-none blur-[4px] opacity-40 transition-all duration-300 block leading-[2.2rem] md:leading-[2.6rem]">
-                    {targetText}
-                  </span>
+                  // Anti-read-ahead frosted preview during pre-start configuration
+                  <div className="relative w-full select-none pointer-events-none transition-all duration-300">
+                    <span
+                      className={`block leading-[2.2rem] md:leading-[2.6rem] transition-all duration-300 select-none ${
+                        blindMode
+                          ? 'opacity-0'
+                          : 'text-zinc-400/40 filter blur-[7px] contrast-75'
+                      }`}
+                    >
+                      {targetText}
+                    </span>
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <span
+                        className="text-[10px] sm:text-[11px] font-mono tracking-[0.25em] uppercase px-4 py-1.5 rounded-full border border-white/10 bg-black/60 backdrop-blur-md shadow-lg"
+                        style={{
+                          color: `rgba(${theme.glowPrimary}, 0.85)`,
+                          textShadow: `0 0 10px rgba(${theme.glowPrimary}, 0.35)`,
+                        }}
+                      >
+                        {blindMode ? '// BLIND TEST ARMED //' : '// READY //'}
+                      </span>
+                    </div>
+                  </div>
                 ) : (
                   // Active typing test: individual interactive character spans with glide caret & particles
                   wordChunks.map(({ wIdx, chars }) => {

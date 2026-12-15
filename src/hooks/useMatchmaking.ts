@@ -15,6 +15,8 @@ export interface MatchmakingState {
   queueSize?: number;
   /** Current Elo tolerance. Widens the longer you wait. */
   eloBand?: number;
+  /** Error surfaced when queue subscription fails or times out. */
+  error?: string;
 }
 
 /** Where this client sits in the offer → accept → confirm handshake. */
@@ -180,6 +182,7 @@ export const useMatchmaking = (supabase: SupabaseClient | null, myId: string, my
     ch.on('broadcast', { event: 'match_offer' }, ({ payload }) => {
       if (channelRef.current !== ch) return;
       if (payload?.opponentId !== myId) return;
+      if (typeof payload?.roomCode !== 'string' || payload.roomCode.length !== 6) return;
       if (roleRef.current !== 'none') return;
 
       // The offer has to clear this side's window too, otherwise a stale wide
@@ -207,6 +210,7 @@ export const useMatchmaking = (supabase: SupabaseClient | null, myId: string, my
     ch.on('broadcast', { event: 'match_accept' }, ({ payload }) => {
       if (channelRef.current !== ch) return;
       if (payload?.hostId !== myId) return;
+      if (typeof payload?.roomCode !== 'string' || payload.roomCode.length !== 6) return;
       if (roleRef.current !== 'offering' || targetRef.current !== payload.opponentId) return;
       if (handshakeTimeoutRef.current) clearTimeout(handshakeTimeoutRef.current);
       roleRef.current = 'locked';
@@ -254,6 +258,12 @@ export const useMatchmaking = (supabase: SupabaseClient | null, myId: string, my
         await ch.track({ name: myName, elo: myElo, seeking: true });
         if (channelRef.current !== ch) return;
         ping(); // don't make the first player wait a full interval
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        teardown();
+        setState({
+          status: 'idle',
+          error: 'Could not reach the matchmaking queue. Check your connection and retry.',
+        });
       }
     });
 

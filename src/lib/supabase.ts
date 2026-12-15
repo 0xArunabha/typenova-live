@@ -6,22 +6,26 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from '@/data/constants';
 // session detection means the Google callback (a ?code= on the origin) is
 // exchanged and cleaned up on load, before React mounts.
 let client: SupabaseClient | null = null;
-try {
-  client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true,
-      flowType: 'pkce',
-    },
-    realtime: {
-      params: {
-        eventsPerSecond: 40,
+if (SUPABASE_URL && SUPABASE_ANON_KEY) {
+  try {
+    client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+        flowType: 'pkce',
       },
-    },
-  });
-} catch (e) {
-  console.error('Supabase init failed', e);
+      realtime: {
+        params: {
+          eventsPerSecond: 40,
+        },
+      },
+    });
+  } catch (e) {
+    console.error('Supabase init failed', e);
+  }
+} else {
+  console.warn('[supabase] VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are not configured.');
 }
 
 export const supabase = client;

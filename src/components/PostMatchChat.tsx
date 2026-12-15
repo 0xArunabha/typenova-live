@@ -100,7 +100,7 @@ export function PostMatchChat({
             <MessageSquare size={14} />
           </div>
           <h3 className="text-xs font-bold text-white tracking-wider uppercase flex items-center gap-2">
-            Comms Terminal
+            Match Chat
             <span
               className="text-[9px] px-2 py-0.5 rounded-full font-bold"
               style={{
@@ -110,7 +110,7 @@ export function PostMatchChat({
                 borderColor: `rgba(${glowPrimary}, 0.3)`,
               }}
             >
-              SOCKET LIVE
+              LIVE
             </span>
           </h3>
         </div>
@@ -169,22 +169,10 @@ export function PostMatchChat({
         {PRESET_MESSAGES.map((preset) => (
           <button
             key={preset}
+            type="button"
             onClick={() => sendMessage(preset)}
             disabled={!lobbyId}
-            className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/5 text-zinc-300 border border-white/10 transition-all shrink-0 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
-            style={{
-              // Hover states handled via CSS class, but theme-bound active accent
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = `rgba(${glowPrimary}, 0.2)`;
-              e.currentTarget.style.color = `rgb(${glowPrimary})`;
-              e.currentTarget.style.borderColor = `rgba(${glowPrimary}, 0.4)`;
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = '';
-              e.currentTarget.style.color = '';
-              e.currentTarget.style.borderColor = '';
-            }}
+            className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/5 hover:bg-white/15 hover:text-white text-zinc-300 border border-white/10 hover:border-white/25 transition-all shrink-0 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
             {preset}
           </button>

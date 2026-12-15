@@ -1,4 +1,4 @@
-﻿import React, { memo, useState, useEffect } from 'react';
+import React, { memo, useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Flame, GraduationCap, Swords, Users, MessageSquare, Lock, Menu, X, HandHeart } from 'lucide-react';
 import { toast } from 'sonner';
@@ -7,7 +7,7 @@ import { TITLE_BADGES } from '@/data/titles';
 import { TITLE_MARK } from '@/lib/titleIcons';
 import { AvatarArt } from '@/components/profile/AvatarKeycap';
 import { ALL_BANNERS, AVATARS } from '@/data/customization';
-import { getDonationProgressPercent, PREMIUM_ACCENT, isPatronTitle } from '@/data/donation';
+import { getDonationProgressPercent, isPatronTitle } from '@/data/donation';
 import type { Theme } from '@/data/constants';
 
 interface CosmicNavBarProps {
@@ -23,6 +23,8 @@ interface CosmicNavBarProps {
   activeTitle: string;
   dailyStreak: number;
   isLoggedIn: boolean;
+  onlineFriendsCount?: number;
+  unreadCommsCount?: number;
   // Callbacks
   onOpenProfile: (username: string) => void;
   onOpenRace: () => void;
@@ -51,6 +53,8 @@ export const CosmicNavBar = memo(function CosmicNavBar({
   activeTitle,
   dailyStreak,
   isLoggedIn,
+  onlineFriendsCount = 0,
+  unreadCommsCount = 0,
   onOpenProfile,
   onOpenRace,
   onOpenAcademy,
@@ -102,6 +106,18 @@ export const CosmicNavBar = memo(function CosmicNavBar({
 
   return (
     <>
+      {/* Global SVG Gradients for Nav Chrome */}
+      <svg className="absolute w-0 h-0 pointer-events-none" aria-hidden="true" tabIndex={-1}>
+        <defs>
+          <linearGradient id="nav-flame-gradient" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0%" stopColor="#dc2626" />
+            <stop offset="35%" stopColor="#ea580c" />
+            <stop offset="70%" stopColor="#f59e0b" />
+            <stop offset="100%" stopColor="#fef08a" />
+          </linearGradient>
+        </defs>
+      </svg>
+
       {/* data-app-chrome is how useAppChrome finds this element to measure.
           The header's height is NOT constant â€” the identity capsule on the
           right is `hidden lg:flex`, so it is genuinely shorter below lg. Every
@@ -288,76 +304,111 @@ export const CosmicNavBar = memo(function CosmicNavBar({
 
           {/* Action Tray */}
           <div className="flex items-center gap-2">
-            {/* Community Support Capsule â€” premium gold treatment */}
+            {/* Community Support Capsule — Solid Metallic 24K Gold Bullion */}
             <button
               onClick={onOpenDonate}
-              className={`nav-pill h-9 px-2.5 sm:px-3 flex items-center gap-2 text-left transition-all cursor-pointer group ${
+              className={`metallic-gold-pill h-9 px-2.5 sm:px-3 flex items-center gap-2 text-left cursor-pointer group rounded-full ${
                 activePage === 'donate'
-                  ? 'ring-1 shadow-[0_0_20px_rgba(212,175,55,0.30)]'
-                  : 'shadow-[0_0_12px_rgba(212,175,55,0.10)] hover:shadow-[0_0_18px_rgba(212,175,55,0.22)]'
+                  ? 'ring-2 ring-amber-300 shadow-[0_0_24px_rgba(212,175,55,0.6)]'
+                  : ''
               }`}
-              style={
-                activePage === 'donate'
-                  ? {
-                      borderColor: 'rgba(212, 175, 55, 0.55)',
-                      background: 'rgba(212, 175, 55, 0.18)',
-                      // @ts-expect-error ring color as CSS property
-                      '--tw-ring-color': 'rgba(212, 175, 55, 0.45)',
-                    }
-                  : {
-                      borderColor: 'rgba(212, 175, 55, 0.28)',
-                      background: 'rgba(212, 175, 55, 0.07)',
-                    }
-              }
               title={`Support TypeNova â€” ${donationGoalPercent}% of community goal funded`}
             >
               <HandHeart
-                size={13}
-                className="group-hover:scale-110 transition-transform shrink-0"
-                style={{ color: PREMIUM_ACCENT }}
+                size={13.5}
+                strokeWidth={2.5}
+                className="group-hover:scale-110 transition-transform shrink-0 text-[#1a1305] drop-shadow-[0_1px_0_rgba(255,255,255,0.4)]"
               />
-              <span className="text-[11.5px] font-bold text-white tracking-wide">Support</span>
-              {/* Refined progress dot: marks the goal without shouting */}
+              <span className="text-[11.5px] font-black text-[#1a1305] tracking-wide">Support</span>
+              {/* Refined progress dot: polished intaglio jewel */}
               <span
                 className="w-1.5 h-1.5 rounded-full shrink-0 transition-all duration-700"
                 style={{
-                  backgroundColor: PREMIUM_ACCENT,
-                  boxShadow: `0 0 6px rgba(212, 175, 55, ${donationGoalPercent > 0 ? 0.9 : 0.4})`,
-                  opacity: donationGoalPercent > 0 ? 1 : 0.5,
+                  backgroundColor: '#603803',
+                  boxShadow: 'inset 0 1px 1px rgba(0,0,0,0.6), 0 1px 0 rgba(255,255,255,0.4)',
+                  opacity: donationGoalPercent > 0 ? 1 : 0.6,
                 }}
               />
             </button>
 
+            {/* Daily Quests & Streaks — Burning Flame without button background */}
             <button
               onClick={onOpenDailyQuests}
-              style={{
-                color: `rgb(${theme.glowPrimary})`,
-                borderColor: `rgba(${theme.glowPrimary}, 0.3)`,
-                backgroundColor: `rgba(${theme.glowPrimary}, 0.1)`,
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = `rgba(${theme.glowPrimary}, 0.6)`;
-                e.currentTarget.style.backgroundColor = `rgba(${theme.glowPrimary}, 0.2)`;
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = `rgba(${theme.glowPrimary}, 0.3)`;
-                e.currentTarget.style.backgroundColor = `rgba(${theme.glowPrimary}, 0.1)`;
-              }}
-              className="nav-pill h-9 px-3 flex items-center gap-1.5 text-xs font-mono font-bold transition-all cursor-pointer"
+              className="h-9 px-2 sm:px-2.5 flex items-center gap-1.5 cursor-pointer group hover:scale-105 active:scale-95 transition-transform focus:outline-none"
               title="Daily Quests & Streaks"
             >
-              <Flame size={15} className="animate-pulse" />
-              <span>{dailyStreak}d</span>
+              <Flame
+                size={17}
+                strokeWidth={1.5}
+                className="animate-burning-flame shrink-0"
+                style={{
+                  fill: 'url(#nav-flame-gradient)',
+                  stroke: 'url(#nav-flame-gradient)',
+                }}
+              />
+              <span className="font-mono text-xs font-bold text-amber-100/90 tracking-tight animate-fire-glow group-hover:text-amber-100">
+                {dailyStreak}d
+              </span>
             </button>
 
-            {/* No surface at all: the tools sit directly on the bar and only
-                grow a background on hover. They each used to carry a
-                `glass-pill` â€” a fill darker than the navbar itself, plus a 30px
-                black drop shadow and a backdrop blur nested inside the bar's
-                own â€” which rendered as five black coins in a row. */}
-            <div className="flex items-center gap-0.5">
-              <ActionButton icon={Users} onClick={onOpenSocial} isLoggedIn={isLoggedIn} title="Community" theme={theme} />
-              <ActionButton icon={MessageSquare} onClick={onOpenComms} isLoggedIn={isLoggedIn} title="Comms" theme={theme} />
+            {/* Segmented Micro Glass Dock: Community & Comms */}
+            <div className="h-9 px-1 rounded-full bg-white/[0.04] border border-white/[0.08] backdrop-blur-md flex items-center gap-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+              {/* Community Button */}
+              <button
+                onClick={isLoggedIn ? onOpenSocial : () => toast.info('Sign in to connect with racers & join the community!')}
+                className={`relative w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                  !isLoggedIn
+                    ? 'text-zinc-500 hover:text-zinc-300'
+                    : 'text-zinc-400 hover:text-white hover:bg-white/[0.08]'
+                }`}
+                style={isLoggedIn && onlineFriendsCount > 0 ? { color: 'rgb(241, 245, 249)' } : undefined}
+                title={
+                  isLoggedIn
+                    ? onlineFriendsCount > 0
+                      ? `Community — ${onlineFriendsCount} friend${onlineFriendsCount > 1 ? 's' : ''} online`
+                      : 'Community'
+                    : 'Sign in to access Community'
+                }
+                aria-label="Community"
+              >
+                <Users size={15} />
+                {isLoggedIn && onlineFriendsCount > 0 && (
+                  <span
+                    className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-400 ring-2 ring-black"
+                    style={{ boxShadow: '0 0 6px #10b981' }}
+                  />
+                )}
+              </button>
+
+              {/* Hairline Divider */}
+              <span className="w-px h-3.5 bg-white/10 shrink-0" />
+
+              {/* Comms Button */}
+              <button
+                onClick={isLoggedIn ? onOpenComms : () => toast.info('Sign in to send direct messages & chat!')}
+                className={`relative w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                  !isLoggedIn
+                    ? 'text-zinc-500 hover:text-zinc-300'
+                    : 'text-zinc-400 hover:text-white hover:bg-white/[0.08]'
+                }`}
+                style={isLoggedIn && unreadCommsCount > 0 ? { color: 'rgb(241, 245, 249)' } : undefined}
+                title={
+                  isLoggedIn
+                    ? unreadCommsCount > 0
+                      ? `Comms — ${unreadCommsCount} unread message${unreadCommsCount > 1 ? 's' : ''}`
+                      : 'Comms'
+                    : 'Sign in to access Comms'
+                }
+                aria-label="Comms"
+              >
+                <MessageSquare size={15} />
+                {isLoggedIn && unreadCommsCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500 ring-2 ring-black" />
+                  </span>
+                )}
+              </button>
             </div>
           </div>
         </div>
@@ -472,34 +523,57 @@ export const CosmicNavBar = memo(function CosmicNavBar({
             <div className="mt-auto pt-8 flex flex-wrap gap-2.5 items-center">
               <button
                 onClick={() => { onOpenDonate?.(); setMobileMenuOpen(false); }}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-zinc-900 text-xs font-mono font-bold transition-all"
-                style={{
-                  boxShadow: `0 0 15px ${PREMIUM_ACCENT}50`,
-                }}
+                className="metallic-gold-pill flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono font-black transition-all cursor-pointer"
                 title="Support TypeNova"
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-zinc-900 animate-pulse" />
-                <span>Support</span>
+                <HandHeart size={13} strokeWidth={2.5} className="text-[#1a1305]" />
+                <span className="text-[#1a1305]">Support</span>
               </button>
 
               <button
                 onClick={() => { onOpenDailyQuests(); setMobileMenuOpen(false); }}
-                style={{
-                  color: `rgb(${theme.glowPrimary})`,
-                  borderColor: `rgba(${theme.glowPrimary}, 0.3)`,
-                  backgroundColor: `rgba(${theme.glowPrimary}, 0.1)`,
-                }}
-                className="flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer"
+                className="flex items-center gap-1.5 px-2.5 py-2 text-xs font-mono font-bold cursor-pointer group hover:scale-105 active:scale-95 transition-transform"
                 title="Daily Quests & Streaks"
               >
-                <Flame size={14} className="animate-pulse" />
-                <span>{dailyStreak}d</span>
+                <Flame
+                  size={16}
+                  strokeWidth={1.5}
+                  className="animate-burning-flame shrink-0"
+                  style={{
+                    fill: 'url(#nav-flame-gradient)',
+                    stroke: 'url(#nav-flame-gradient)',
+                  }}
+                />
+                <span className="text-amber-100/90 font-bold animate-fire-glow">{dailyStreak}d</span>
               </button>
-              {/* Same bare row as the desktop tray. */}
-              <div className="flex items-center gap-0.5">
+              <div className="flex items-center gap-1.5">
                 <ActionButton icon={Swords} onClick={() => { onOpenRace(); setMobileMenuOpen(false); }} isLoggedIn={true} title="Race" theme={theme} />
-                <ActionButton icon={Users} onClick={() => { onOpenSocial(); setMobileMenuOpen(false); }} isLoggedIn={isLoggedIn} title="Community" theme={theme} />
-                <ActionButton icon={MessageSquare} onClick={() => { onOpenComms(); setMobileMenuOpen(false); }} isLoggedIn={isLoggedIn} title="Comms" theme={theme} />
+                <div className="h-9 px-1 rounded-full bg-white/[0.04] border border-white/[0.08] backdrop-blur-md flex items-center gap-0.5">
+                  <button
+                    onClick={() => { if (isLoggedIn) onOpenSocial(); else toast.info('Sign in to connect with racers!'); setMobileMenuOpen(false); }}
+                    className="relative w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                    title="Community"
+                  >
+                    <Users size={15} />
+                    {isLoggedIn && onlineFriendsCount > 0 && (
+                      <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-400 ring-2 ring-black" style={{ boxShadow: '0 0 6px #10b981' }} />
+                    )}
+                  </button>
+                  <span className="w-px h-3.5 bg-white/10 shrink-0" />
+                  <button
+                    onClick={() => { if (isLoggedIn) onOpenComms(); else toast.info('Sign in to send direct messages!'); setMobileMenuOpen(false); }}
+                    className="relative w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                    title="Comms"
+                  >
+                    <MessageSquare size={15} />
+                    {isLoggedIn && unreadCommsCount > 0 && (
+                      <span className="absolute top-1.5 right-1.5 flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500 ring-2 ring-black" />
+                      </span>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

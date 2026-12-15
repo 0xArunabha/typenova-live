@@ -220,7 +220,7 @@ export const WebHidBenchmarkModal = memo(function WebHidBenchmarkModal({
                 </span>
               </div>
               <p className="text-xs text-zinc-400 font-medium mt-0.5">
-                True polling rate, matrix switch debounce, and contact chatter telemetry
+                True polling rate, matrix switch debounce, and contact chatter detection
               </p>
             </div>
           </div>

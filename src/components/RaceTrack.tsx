@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { Crown, Flag, Zap } from 'lucide-react';
-import { toast } from 'sonner';
 import type { Theme, Phase } from '@/data/constants';
 import { compareRacers, type RacerState } from '@/hooks/useRace';
 
@@ -64,32 +63,20 @@ export function RaceTrack({
         });
     }, [players, selfId, myProgress, myWpm, myAccuracy]);
 
-    // Announce finishers once each.
-    const announcedRef = useRef<Set<string>>(new Set());
-    useEffect(() => {
-        let place = 0;
-        for (const r of rows) {
-            if (!r.finished) continue;
-            place++;
-            if (r.isSelf || announcedRef.current.has(r.id)) continue;
-            announcedRef.current.add(r.id);
-            toast(`${r.name} finished ${ordinal(place)} — ${r.liveWpm} WPM`);
-        }
-    }, [rows]);
-
     const charsFor = (pct: number) => Math.round((pct / 100) * targetLength);
+    const accentRgb = theme?.glowPrimary || '34, 211, 238';
 
     return (
         <div className="relative z-20 w-full max-w-4xl mx-auto mb-3 sm:mb-3.5 rounded-2xl glass-panel border border-white/10 bg-zinc-950/60 backdrop-blur-md px-4 py-3 font-mono">
             <div className="flex items-center justify-between mb-2.5">
                 <div className="flex items-center gap-2">
-                    <span className={`text-[10px] font-black tracking-widest uppercase ${theme.text}`}>Live Race</span>
+                    <span className="text-[10px] font-black tracking-widest uppercase" style={{ color: `rgb(${accentRgb})` }}>Live Race</span>
                     <span className="text-[9px] px-2 py-0.5 rounded-full bg-white/5 text-zinc-400 border border-white/10 font-bold tracking-widest">
                         {roomCode}
                     </span>
                 </div>
                 {phase === 'COUNTDOWN' ? (
-                    <span className={`text-[11px] font-black tracking-widest ${theme.text} animate-pulse`}>
+                    <span className="text-[11px] font-black tracking-widest animate-pulse" style={{ color: `rgb(${accentRgb})` }}>
                         STARTING IN {countdown}
                     </span>
                 ) : (

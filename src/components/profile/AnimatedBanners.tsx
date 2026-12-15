@@ -291,6 +291,11 @@ function NeonHorizon({ a, p }: SceneProps) {
           <stop offset="0%" stopColor="#f0abfc" stopOpacity="0.35" />
           <stop offset="100%" stopColor="#f0abfc" stopOpacity="0" />
         </linearGradient>
+        <linearGradient id={`${p}-sunrefl`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#f472b6" stopOpacity="0.85" />
+          <stop offset="35%" stopColor="#22d3ee" stopOpacity="0.75" />
+          <stop offset="100%" stopColor="#c026d3" stopOpacity="0.1" />
+        </linearGradient>
         <clipPath id={`${p}-above`}>
           <rect width="400" height={HY} />
         </clipPath>
@@ -379,6 +384,29 @@ function NeonHorizon({ a, p }: SceneProps) {
         <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#c026d3" strokeWidth="0.4" opacity="0.5" />
       ))}
 
+      {/* Cyber-palms & Spire silhouettes along the inner mountain horizon */}
+      <g fill="#0b0217" stroke="#c026d3" strokeWidth="0.5">
+        {/* Left inner transmission spire */}
+        <polygon points="171,122 173,105 175,122" />
+        <line x1="173" y1="105" x2="173" y2="99" stroke="#22d3ee" strokeWidth="0.8" />
+        <circle cx="173" cy="99" r="1.1" fill="#22d3ee" filter={u('neon')} />
+        <line x1="170" y1="111" x2="176" y2="111" stroke="#22d3ee" strokeWidth="0.5" />
+
+        {/* Right inner transmission spire */}
+        <polygon points="225,122 227,103 229,122" />
+        <line x1="227" y1="103" x2="227" y2="97" stroke="#f472b6" strokeWidth="0.8" />
+        <circle cx="227" cy="97" r="1.1" fill="#f472b6" filter={u('neon')} />
+        <line x1="224" y1="109" x2="230" y2="109" stroke="#f472b6" strokeWidth="0.5" />
+
+        {/* Left cyber-palm */}
+        <path d="M 183 122 Q 185 116 182 110" stroke="#0b0217" strokeWidth="1.8" fill="none" />
+        <path d="M 182 110 Q 177 106 172 108 M 182 110 Q 186 105 190 107 M 182 110 Q 180 103 182 99 M 182 110 Q 174 110 170 113" stroke="#e879f9" strokeWidth="0.65" fill="none" opacity="0.8" />
+
+        {/* Right cyber-palm */}
+        <path d="M 217 122 Q 215 116 218 110" stroke="#0b0217" strokeWidth="1.8" fill="none" />
+        <path d="M 218 110 Q 223 106 228 108 M 218 110 Q 214 105 210 107 M 218 110 Q 220 103 218 99 M 218 110 Q 226 110 230 113" stroke="#22d3ee" strokeWidth="0.65" fill="none" opacity="0.8" />
+      </g>
+
       {/* Grid floor — vertical lanes */}
       {Array.from({ length: 21 }, (_, k) => {
         const i = k - 10;
@@ -386,6 +414,16 @@ function NeonHorizon({ a, p }: SceneProps) {
           <line key={k} x1={200 + i * 14} y1={HY} x2={200 + i * 72} y2="200" stroke="#ec4899" strokeWidth="0.55" opacity="0.55" />
         );
       })}
+
+      {/* Glowing cyan/magenta wireframe sun reflection strip on highway center-line */}
+      <polygon points="197,122 203,122 216,200 184,200" fill={u('sunrefl')} opacity="0.45" filter={u('bloom')} />
+      <motion.line
+        x1="200" y1={HY} x2="200" y2="200"
+        stroke="#22d3ee" strokeWidth="1.2" strokeLinecap="round" filter={u('neon')}
+        animate={a ? { opacity: [0.65, 1, 0.65], stroke: ['#22d3ee', '#f472b6', '#22d3ee'] } : undefined}
+        transition={loop(3.2)}
+      />
+
       {/* Grid floor — horizontal lines rushing forward (SMIL w/ negative begin for seamless loop) */}
       {Array.from({ length: 8 }, (_, i) => (
         <line
@@ -917,7 +955,7 @@ function KeyforgeBlueprint({ a, p }: SceneProps) {
         <path d="M 386 14 H 398 M 392 8 V 20" fill="none" />
         <circle cx="392" cy="14" r="3" fill="none" strokeWidth="0.35" />
         <path d="M 8 192 H 20 M 14 186 V 198" fill="none" />
-        <circle cx="14" cy="14" r="3" fill="none" strokeWidth="0.35" />
+        <circle cx="14" cy="192" r="3" fill="none" strokeWidth="0.35" />
         <path d="M 386 192 H 398 M 392 186 V 198" fill="none" />
         <circle cx="392" cy="192" r="3" fill="none" strokeWidth="0.35" />
       </g>
@@ -1610,6 +1648,30 @@ function HellfireInferno({ a, p }: SceneProps) {
           strokeWidth="0.5"
           opacity="0.75"
         />
+
+        {/* Glowing molten magma cracks weaving through foreground crust at y=188..200 */}
+        <g filter={u('heatglow')}>
+          <motion.path
+            d="M 0 195 L 32 191 L 64 196 L 98 190 L 132 195 L 174 189 L 214 194 L 258 190 L 302 196 L 344 191 L 380 195 L 400 193 M 98 190 L 110 201 M 174 189 L 186 202 M 258 190 L 272 201 M 344 191 L 358 202"
+            stroke="#ea580c"
+            strokeWidth="2.8"
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            animate={a ? { opacity: [0.75, 1, 0.75] } : undefined}
+            transition={loop(1.8)}
+          />
+          <motion.path
+            d="M 0 195 L 32 191 L 64 196 L 98 190 L 132 195 L 174 189 L 214 194 L 258 190 L 302 196 L 344 191 L 380 195 L 400 193 M 98 190 L 110 201 M 174 189 L 186 202 M 258 190 L 272 201 M 344 191 L 358 202"
+            stroke="#fef08a"
+            strokeWidth="0.9"
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            animate={a ? { opacity: [0.85, 1, 0.85] } : undefined}
+            transition={loop(1.3)}
+          />
+        </g>
       </g>
 
       <rect width="400" height="100" fill={u('topscrim')} />
@@ -1645,6 +1707,22 @@ const GM_TICKS = Array.from({ length: 24 }, (_, i) => {
     major: i % 6 === 0,
   };
 });
+
+const HAWKING_PARTICLES = (() => {
+  const r = rng(42);
+  return Array.from({ length: 12 }, (_, i) => {
+    const angle = (i / 12) * Math.PI * 2 + (r() - 0.5) * 0.3;
+    const dist = 35 + r() * 16;
+    return {
+      x: Math.cos(angle) * dist,
+      y: Math.sin(angle) * dist,
+      rad: 0.7 + r() * 1.1,
+      color: i % 3 === 0 ? '#38bdf8' : i % 3 === 1 ? '#c084fc' : '#f472b6',
+      dur: 2.2 + r() * 2.8,
+      delay: r() * 2,
+    };
+  });
+})();
 
 function GrandmasterCosmos({ a, p }: SceneProps) {
   const u = (s: string) => `url(#${p}-${s})`;
@@ -1798,7 +1876,7 @@ function GrandmasterCosmos({ a, p }: SceneProps) {
           animate={a ? { rotate: [-15, -12, -18, -15] } : undefined}
           transition={loop(8)}
         >
-          <ellipse rx="132" ry="28" fill="none" stroke="url(#${p}-chroma)" strokeWidth="1.6" filter={u('cosmicglow')} />
+          <ellipse rx="132" ry="28" fill="none" stroke={u('chroma')} strokeWidth="1.6" filter={u('cosmicglow')} />
           <motion.ellipse
             rx="132" ry="28" fill="none" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round"
             strokeDasharray="18 100" pathLength={100}
@@ -1840,7 +1918,27 @@ function GrandmasterCosmos({ a, p }: SceneProps) {
           <circle r="40" fill="none" stroke="#c084fc" strokeWidth="1.2" strokeDasharray="18 12 6 12" filter={u('cosmicglow')} />
         </motion.g>
 
+        {/* Inner Gravitational Lensing Halo */}
+        <circle r="34" fill="none" stroke="#e0e7ff" strokeWidth="1.8" opacity="0.9" filter={u('cosmicglow')} />
+
         <circle r="32" fill="none" stroke="#f1f5f9" strokeWidth="1.4" opacity="0.85" filter={u('cosmicglow')} />
+
+        {/* 12 Orbiting Hawking-Radiation Micro-Particles */}
+        {HAWKING_PARTICLES.map((hp, i) => (
+          <motion.circle
+            key={i}
+            cx={hp.x}
+            cy={hp.y}
+            r={hp.rad}
+            fill={hp.color}
+            filter={u('cosmicglow')}
+            animate={a ? {
+              scale: [0.7, 1.4, 0.7],
+              opacity: [0.35, 1, 0.35],
+            } : undefined}
+            transition={loop(hp.dur, { delay: hp.delay })}
+          />
+        ))}
 
         <circle r="30" fill="#000000" />
       </g>
@@ -2062,10 +2160,24 @@ function GodspeedWarp({ a, p }: SceneProps) {
           animate={a ? { opacity: [0.65, 1, 0.65], scale: [0.95, 1.25, 0.95] } : undefined}
           transition={loop(1.8)}
         />
+
+        {/* Astrometric HUD Targeting Reticle & Cockpit Ticks */}
+        <g stroke="#38bdf8" fill="none" opacity="0.8">
+          <circle r="58" strokeWidth="0.8" strokeDasharray="6 8 2 8" opacity="0.75" />
+          <circle r="74" stroke="#f59e0b" strokeWidth="0.5" strokeDasharray="4 10" opacity="0.5" />
+          <path d="M -48 -28 H -40 M -48 -28 V -20" stroke="#fef08a" strokeWidth="1" />
+          <path d="M 48 -28 H 40 M 48 -28 V -20" stroke="#fef08a" strokeWidth="1" />
+          <path d="M -48 28 H -40 M -48 28 V 20" stroke="#fef08a" strokeWidth="1" />
+          <path d="M 48 28 H 40 M 48 28 V 20" stroke="#fef08a" strokeWidth="1" />
+          <line x1="-18" y1="0" x2="-8" y2="0" stroke="#ffffff" strokeWidth="1" />
+          <line x1="8" y1="0" x2="18" y2="0" stroke="#ffffff" strokeWidth="1" />
+          <line x1="0" y1="-18" x2="0" y2="-8" stroke="#ffffff" strokeWidth="1" />
+          <line x1="0" y1="8" x2="0" y2="18" stroke="#ffffff" strokeWidth="1" />
+        </g>
       </g>
 
       <g opacity="0.45" fill="#f59e0b" fontSize="7" fontWeight="900" {...mono}>
-        <g clipPath="inset(0 0 160 0)">
+        <g>
           <motion.text
             x="-40" y="24" letterSpacing="3"
             animate={a ? { x: [-40, 0] } : undefined}
@@ -2074,7 +2186,7 @@ function GodspeedWarp({ a, p }: SceneProps) {
             {CHEVRONS}
           </motion.text>
         </g>
-        <g clipPath="inset(160 0 0 0)">
+        <g>
           <motion.text
             x="-40" y="186" letterSpacing="3"
             animate={a ? { x: [-40, 0] } : undefined}
@@ -2109,5 +2221,867 @@ function GodspeedWarp({ a, p }: SceneProps) {
 /*  Exported scene components                                          */
 /* ------------------------------------------------------------------ */
 
-export { AbyssalBloom, NeonHorizon, KeyforgeBlueprint, SolarCoronach, NullProtocol, HellfireInferno, GrandmasterCosmos, GodspeedWarp };
+/* ================================================================== */
+/*  9. VOID MONOLITH — obsidian black hole & dark matter floor         */
+/* ================================================================== */
+
+const VOID_STARS = (() => {
+  const r = rng(99);
+  return Array.from({ length: 45 }, () => ({
+    cx: r() * 400,
+    cy: r() * 125,
+    r: 0.35 + r() * 1.1,
+    dur: 2.2 + r() * 3.5,
+    delay: r() * 4,
+    color: r() > 0.8 ? '#818cf8' : r() > 0.5 ? '#cbd5e1' : '#64748b',
+  }));
+})();
+
+const VOID_FLOOR_LANES = Array.from({ length: 15 }, (_, i) => {
+  const t = (i - 7) / 7;
+  return {
+    x1: 200 + t * 40,
+    y1: 110,
+    x2: 200 + t * 240,
+    y2: 200,
+  };
+});
+
+const VOID_FLOOR_HORIZ = Array.from({ length: 6 }, (_, i) => {
+  const t = Math.pow((i + 1) / 6, 2.2);
+  const y = 110 + t * 90;
+  return { y, opacity: 0.12 + t * 0.4 };
+});
+
+function VoidMonolith({ a, p }: SceneProps) {
+  const u = (s: string) => `url(#${p}-${s})`;
+  const mono = { fontFamily: MONO } as const;
+
+  return (
+    <>
+      <defs>
+        <radialGradient id={`${p}-voidsky`} cx="50%" cy="46%" r="65%">
+          <stop offset="0%" stopColor="#09090e" />
+          <stop offset="55%" stopColor="#020204" />
+          <stop offset="100%" stopColor="#000000" />
+        </radialGradient>
+
+        <radialGradient id={`${p}-coronaglow`} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#818cf8" stopOpacity="0.8" />
+          <stop offset="45%" stopColor="#6366f1" stopOpacity="0.35" />
+          <stop offset="85%" stopColor="#4338ca" stopOpacity="0.08" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+        </radialGradient>
+
+        <linearGradient id={`${p}-horizonfade`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#020204" stopOpacity="1" />
+          <stop offset="25%" stopColor="#020204" stopOpacity="0" />
+          <stop offset="100%" stopColor="#020204" stopOpacity="0.6" />
+        </linearGradient>
+
+        <filter id={`${p}-blur`} x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur stdDeviation="3.2" result="b" />
+          <feMerge>
+            <feMergeNode in="b" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+
+      {/* Deep obsidian void sky */}
+      <rect width="400" height="200" fill={u('voidsky')} />
+
+      {/* 45-star parallax field */}
+      {VOID_STARS.map((s, i) => (
+        <motion.circle
+          key={i}
+          cx={s.cx}
+          cy={s.cy}
+          r={s.r}
+          fill={s.color}
+          animate={a ? { opacity: [0.2, 0.9, 0.2], scale: [0.85, 1.25, 0.85] } : undefined}
+          transition={loop(s.dur, { delay: s.delay })}
+        />
+      ))}
+
+      {/* Perspective dark-matter floor grid */}
+      <g stroke="#4f46e5" strokeWidth="0.65" opacity="0.32">
+        {VOID_FLOOR_LANES.map((lane, i) => (
+          <line key={i} x1={lane.x1} y1={lane.y1} x2={lane.x2} y2={lane.y2} />
+        ))}
+        {VOID_FLOOR_HORIZ.map((h, i) => (
+          <line key={i} x1="0" y1={h.y} x2="400" y2={h.y} opacity={h.opacity} />
+        ))}
+      </g>
+      <rect x="0" y="106" width="400" height="94" fill={u('horizonfade')} pointerEvents="none" />
+
+      {/* Monolith & Gravitational Waves Centered at (200, 96) */}
+      <g transform="translate(200 96)">
+        {/* 3 slow-breathing concentric gravitational wave rings */}
+        {[52, 78, 106].map((rad, i) => (
+          <motion.ellipse
+            key={i}
+            rx={rad * 1.25}
+            ry={rad * 0.42}
+            fill="none"
+            stroke="#818cf8"
+            strokeWidth={0.75}
+            strokeDasharray="5 7 2 7"
+            opacity="0.35"
+            animate={a ? {
+              scale: [0.94, 1.07, 0.94],
+              opacity: [0.22, 0.48, 0.22],
+            } : undefined}
+            transition={loop(4.2 + i * 1.4, { delay: i * 0.6 })}
+          />
+        ))}
+
+        {/* Outer corona flare */}
+        <motion.circle
+          r="48"
+          fill={u('coronaglow')}
+          animate={a ? { scale: [0.92, 1.14, 0.92], opacity: [0.65, 1, 0.65] } : undefined}
+          transition={loop(3.8)}
+        />
+
+        {/* Razor-thin silver/indigo corona rim */}
+        <circle r="29.5" fill="none" stroke="#818cf8" strokeWidth="2.2" filter={u('blur')} opacity="0.8" />
+        <circle r="28.5" fill="none" stroke="#e2e8f0" strokeWidth="1" opacity="0.95" />
+
+        {/* Eclipsed pitch-black monolith core */}
+        <circle r="28" fill="#000000" />
+      </g>
+
+      {/* Cyber-Brutalist Frame & Horizon Ticker */}
+      <g stroke="#818cf8" strokeWidth="0.5" opacity="0.4">
+        <path d="M 12 18 H 28 M 12 18 V 34" fill="none" />
+        <path d="M 388 18 H 372 M 388 18 V 34" fill="none" />
+        <path d="M 12 182 H 28 M 12 182 V 166" fill="none" />
+        <path d="M 388 182 H 372 M 388 182 V 166" fill="none" />
+      </g>
+
+      <text x="36" y="24" {...mono} fontSize="5" fill="#e2e8f0" letterSpacing="1" opacity="0.8">
+        VOID PROTOCOL // EVENT HORIZON OBSIDIAN
+      </text>
+      <text x="36" y="184" {...mono} fontSize="4.8" fill="#818cf8" letterSpacing="0.8" opacity="0.65">
+        Rs = 2GM/c² · ZERO ENTROPY MONOLITH · SYSTEM STABLE
+      </text>
+    </>
+  );
+}
+
+/* ================================================================== */
+/*  10. MATRIX MAINFRAME — phosphor digital rain & PCB data bus        */
+/* ================================================================== */
+
+const MATRIX_BG_STREAMS = (() => {
+  const r = rng(77);
+  return Array.from({ length: 24 }, (_, i) => ({
+    x: 10 + i * 16.2 + (r() - 0.5) * 6,
+    len: 34 + r() * 65,
+    dur: 2.2 + r() * 2.8,
+    delay: r() * 3,
+    op: 0.18 + r() * 0.22,
+  }));
+})();
+
+const MATRIX_FG_STREAMS = (() => {
+  const r = rng(123);
+  return Array.from({ length: 18 }, (_, i) => ({
+    x: 14 + i * 21.5 + (r() - 0.5) * 8,
+    len: 55 + r() * 85,
+    dur: 1.4 + r() * 2,
+    delay: r() * 2.5,
+    op: 0.7 + r() * 0.3,
+  }));
+})();
+
+const PCB_VIAS = [
+  { x: 42, y: 100 },
+  { x: 96, y: 92 },
+  { x: 148, y: 108 },
+  { x: 212, y: 94 },
+  { x: 278, y: 106 },
+  { x: 334, y: 92 },
+  { x: 374, y: 102 },
+];
+
+function MatrixMainframe({ a, p }: SceneProps) {
+  const u = (s: string) => `url(#${p}-${s})`;
+  const mono = { fontFamily: MONO } as const;
+
+  return (
+    <>
+      <defs>
+        <linearGradient id={`${p}-matrixsky`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#010a04" />
+          <stop offset="100%" stopColor="#000201" />
+        </linearGradient>
+
+        <pattern id={`${p}-crt`} width="4" height="3" patternUnits="userSpaceOnUse">
+          <rect width="4" height="1" fill="#000000" opacity="0.45" />
+        </pattern>
+
+        <filter id={`${p}-phosphorglow`} x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="1.8" result="b" />
+          <feMerge>
+            <feMergeNode in="b" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+
+      {/* Phosphor-black sky */}
+      <rect width="400" height="200" fill={u('matrixsky')} />
+
+      {/* Receding perspective cyber-grid at bottom */}
+      <g stroke="#10b981" strokeWidth="0.55" opacity="0.18">
+        {Array.from({ length: 19 }, (_, i) => {
+          const t = (i - 9) / 9;
+          return <line key={i} x1={200 + t * 45} y1="130" x2={200 + t * 240} y2="200" />;
+        })}
+        {Array.from({ length: 5 }, (_, i) => {
+          const y = 130 + Math.pow((i + 1) / 5, 2) * 70;
+          return <line key={i} x1="0" y1={y} x2="400" y2={y} />;
+        })}
+      </g>
+
+      {/* Layer 1: 24 Dim Background Rain Streams */}
+      <g stroke="#059669" strokeWidth="1.2" strokeDasharray="3 5">
+        {MATRIX_BG_STREAMS.map((s, i) => (
+          <motion.line
+            key={i}
+            x1={s.x}
+            y1={0}
+            x2={s.x}
+            y2={s.len}
+            opacity={s.op}
+            initial={a ? { y: -s.len } : undefined}
+            animate={a ? { y: 220 } : undefined}
+            transition={{ duration: s.dur, repeat: Infinity, ease: 'linear', delay: s.delay }}
+          />
+        ))}
+      </g>
+
+      {/* Layer 2: 18 Foreground Glowing Digital Streams with White-Hot Leading Heads */}
+      <g>
+        {MATRIX_FG_STREAMS.map((s, i) => (
+          <motion.g
+            key={i}
+            initial={a ? { y: -s.len } : undefined}
+            animate={a ? { y: 220 } : undefined}
+            transition={{ duration: s.dur, repeat: Infinity, ease: 'linear', delay: s.delay }}
+          >
+            <line
+              x1={s.x}
+              y1={0}
+              x2={s.x}
+              y2={s.len}
+              stroke="#4ade80"
+              strokeWidth="1.8"
+              strokeDasharray="4 6"
+              filter={u('phosphorglow')}
+              opacity={s.op * 0.85}
+            />
+            {/* White-hot leading glyph head */}
+            <circle cx={s.x} cy={s.len} r="1.8" fill="#ecfdf5" filter={u('phosphorglow')} />
+            <circle cx={s.x} cy={s.len} r="1" fill="#ffffff" />
+          </motion.g>
+        ))}
+      </g>
+
+      {/* Central Horizontal PCB Data Bus with Pulsing Via Nodes */}
+      <g stroke="#10b981" strokeWidth="0.8" fill="none" opacity="0.6">
+        <path d="M 0 100 H 80 L 96 92 H 180 L 196 108 H 260 L 278 94 H 350 L 366 102 H 400" />
+        <path d="M 0 104 H 60 L 76 112 H 160 L 176 96 H 240 L 256 106 H 330 L 344 94 H 400" strokeWidth="0.5" strokeDasharray="6 8" opacity="0.45" />
+      </g>
+      {PCB_VIAS.map((via, i) => (
+        <motion.g key={i} transform={`translate(${via.x} ${via.y})`}>
+          <circle r="3" fill="#022c15" stroke="#34d399" strokeWidth="0.8" />
+          <motion.circle
+            r="1.4"
+            fill="#a7f3d0"
+            filter={u('phosphorglow')}
+            animate={a ? { opacity: [0.3, 1, 0.3], scale: [0.8, 1.4, 0.8] } : undefined}
+            transition={loop(1.6 + (i % 3) * 0.4, { delay: i * 0.25 })}
+          />
+        </motion.g>
+      ))}
+
+      {/* CRT Scanline Overlay */}
+      <rect width="400" height="200" fill={u('crt')} pointerEvents="none" />
+
+      {/* Terminal Telemetry */}
+      <text x="24" y="24" {...mono} fontSize="5.5" fill="#4ade80" letterSpacing="1" opacity="0.85">
+        ROOT@TYPENOVA:~# ./mainframe_stream --active
+      </text>
+      <text x="376" y="24" textAnchor="end" {...mono} fontSize="5" fill="#34d399" letterSpacing="1" opacity="0.7">
+        BUFFER 0x7FFD · 100%
+      </text>
+    </>
+  );
+}
+
+/* ================================================================== */
+/*  11. MIDNIGHT GOLD VAULT — carbon weave & horological 24K filigree  */
+/* ================================================================== */
+
+const GOLD_MOTES = (() => {
+  const r = rng(54);
+  return Array.from({ length: 24 }, () => ({
+    x: r() * 400,
+    y: 10 + r() * 180,
+    rad: 0.6 + r() * 1.6,
+    dur: 2.8 + r() * 3.5,
+    delay: r() * 3,
+    drift: (r() - 0.5) * 28,
+  }));
+})();
+
+const ASTROLABE_TICKS = Array.from({ length: 32 }, (_, i) => {
+  const a = (i / 32) * Math.PI * 2;
+  const major = i % 4 === 0;
+  const r1 = 44;
+  const r2 = major ? 52 : 48;
+  return {
+    x1: Math.cos(a) * r1,
+    y1: Math.sin(a) * r1,
+    x2: Math.cos(a) * r2,
+    y2: Math.sin(a) * r2,
+    major,
+  };
+});
+
+function MidnightGoldVault({ a, p }: SceneProps) {
+  const u = (s: string) => `url(#${p}-${s})`;
+  const mono = { fontFamily: MONO } as const;
+
+  return (
+    <>
+      <defs>
+        {/* Forged 2x2 Twill Carbon Fiber Weave */}
+        <pattern id={`${p}-twill`} width="14" height="14" patternUnits="userSpaceOnUse">
+          <rect width="14" height="14" fill="#0b0b0d" />
+          <rect width="7" height="7" fill="#18181b" />
+          <rect x="7" y="7" width="7" height="7" fill="#18181b" />
+          <line x1="0" y1="0" x2="7" y2="7" stroke="#27272a" strokeWidth="0.8" opacity="0.6" />
+          <line x1="7" y1="7" x2="14" y2="14" stroke="#27272a" strokeWidth="0.8" opacity="0.6" />
+        </pattern>
+
+        {/* 24K Brushed Metallic Gold Gradient */}
+        <linearGradient id={`${p}-gold`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#fef08a" />
+          <stop offset="28%" stopColor="#f59e0b" />
+          <stop offset="65%" stopColor="#d97706" />
+          <stop offset="100%" stopColor="#92400e" />
+        </linearGradient>
+
+        {/* Specular Sheen Sweep Gradient */}
+        <linearGradient id={`${p}-sheen`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#fef08a" stopOpacity="0" />
+          <stop offset="50%" stopColor="#ffffff" stopOpacity="0.4" />
+          <stop offset="100%" stopColor="#fef08a" stopOpacity="0" />
+        </linearGradient>
+
+        <filter id={`${p}-goldglow`} x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="1.6" result="b" />
+          <feMerge>
+            <feMergeNode in="b" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+
+      {/* Carbon Fiber Twill Background */}
+      <rect width="400" height="200" fill="#050507" />
+      <rect width="400" height="200" fill={u('twill')} opacity="0.75" />
+
+      {/* Metallic Gold Gradient Rails */}
+      <g stroke={u('gold')} fill="none">
+        <line x1="0" y1="12" x2="400" y2="12" strokeWidth="1.6" />
+        <line x1="0" y1="16" x2="400" y2="16" strokeWidth="0.5" opacity="0.6" />
+        <line x1="0" y1="184" x2="400" y2="184" strokeWidth="0.5" opacity="0.6" />
+        <line x1="0" y1="188" x2="400" y2="188" strokeWidth="1.6" />
+      </g>
+
+      {/* Rising Golden Bokeh Dust Motes */}
+      {GOLD_MOTES.map((m, i) => (
+        <motion.circle
+          key={i}
+          cx={m.x}
+          cy={m.y}
+          r={m.rad}
+          fill="#fef08a"
+          filter={u('goldglow')}
+          animate={a ? {
+            y: [0, -45],
+            x: [0, m.drift],
+            opacity: [0.15, 0.85, 0.15],
+            scale: [0.8, 1.3, 0.8],
+          } : undefined}
+          transition={loop(m.dur, { delay: m.delay, ease: 'easeOut' })}
+        />
+      ))}
+
+      {/* Center Art-Deco / Horological Astrolabe Filigree at (200, 100) */}
+      <g transform="translate(200 100)">
+        {/* Concentric diamond filigree */}
+        <polygon points="0,-60 60,0 0,60 -60,0" fill="none" stroke={u('gold')} strokeWidth="1" opacity="0.75" />
+        <polygon points="0,-48 48,0 0,48 -48,0" fill="none" stroke="#d97706" strokeWidth="0.6" strokeDasharray="4 6" opacity="0.6" />
+        <polygon points="0,-72 72,0 0,72 -72,0" fill="none" stroke="#f59e0b" strokeWidth="0.5" opacity="0.4" />
+
+        {/* Concentric Octagon Frame */}
+        <polygon points="-24,-58 24,-58 58,-24 58,24 24,58 -24,58 -58,24 -58,-24" fill="none" stroke={u('gold')} strokeWidth="0.8" opacity="0.85" />
+
+        {/* Rotating hairline golden astrolabe ring */}
+        <motion.g
+          animate={a ? { rotate: 360 } : undefined}
+          transition={lin(42)}
+        >
+          <circle r="44" fill="none" stroke="#fef08a" strokeWidth="0.8" opacity="0.75" />
+          <circle r="52" fill="none" stroke="#f59e0b" strokeWidth="0.5" strokeDasharray="3 5" opacity="0.6" />
+          {ASTROLABE_TICKS.map((t, i) => (
+            <line
+              key={i}
+              x1={t.x1}
+              y1={t.y1}
+              x2={t.x2}
+              y2={t.y2}
+              stroke={t.major ? '#fef08a' : '#d97706'}
+              strokeWidth={t.major ? 0.9 : 0.45}
+              opacity={t.major ? 0.9 : 0.5}
+            />
+          ))}
+        </motion.g>
+
+        {/* Center jewel escapement pip */}
+        <circle r="6" fill="#18181b" stroke={u('gold')} strokeWidth="1.2" />
+        <circle r="2.4" fill="#fbbf24" filter={u('goldglow')} />
+      </g>
+
+      {/* Periodic Diagonal Specular Gold Sheen Sweep */}
+      <motion.rect
+        x="0"
+        y="0"
+        width="80"
+        height="200"
+        fill={u('sheen')}
+        transform="skewX(-28)"
+        animate={a ? { x: [-140, 520] } : { x: 160 }}
+        transition={{ duration: 3.8, repeat: Infinity, ease: 'easeInOut', repeatDelay: 2.2 }}
+      />
+
+      {/* Horological Vault Typography */}
+      <text x="32" y="24" {...mono} fontSize="5" fontWeight="700" fill="#fef08a" letterSpacing="1" opacity="0.9">
+        CHRONO D'OR // 24K VAULT
+      </text>
+      <text x="368" y="24" textAnchor="end" {...mono} fontSize="5" fill="#f59e0b" letterSpacing="1" opacity="0.8">
+        TOURBILLON CAL. 900
+      </text>
+    </>
+  );
+}
+
+/* ================================================================== */
+/*  12. SAKURA SANCTUARY — full moon, alpine ridges & blossom breeze   */
+/* ================================================================== */
+
+const SAKURA_BLOSSOMS = (() => {
+  const r = rng(314);
+  return Array.from({ length: 28 }, () => ({
+    x: r() * 400,
+    y: r() * 180,
+    scale: 0.6 + r() * 0.9,
+    dur: 4 + r() * 4.5,
+    delay: r() * 4,
+    driftX: 30 + r() * 60,
+    driftY: 20 + r() * 40,
+    spin: r() * 360,
+  }));
+})();
+
+function SakuraSanctuary({ a, p }: SceneProps) {
+  const u = (s: string) => `url(#${p}-${s})`;
+  const mono = { fontFamily: MONO } as const;
+
+  return (
+    <>
+      <defs>
+        {/* Twilight-to-amethyst sky gradient */}
+        <linearGradient id={`${p}-twilight`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#1e0b2b" />
+          <stop offset="30%" stopColor="#4a154b" />
+          <stop offset="65%" stopColor="#831843" />
+          <stop offset="100%" stopColor="#f472b6" />
+        </linearGradient>
+
+        {/* Moon Halo Glow */}
+        <radialGradient id={`${p}-moonhalo`} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#fef08a" stopOpacity="0.8" />
+          <stop offset="40%" stopColor="#f472b6" stopOpacity="0.4" />
+          <stop offset="80%" stopColor="#db2777" stopOpacity="0.08" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+        </radialGradient>
+
+        <linearGradient id={`${p}-waterfade`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#120417" stopOpacity="0.9" />
+          <stop offset="100%" stopColor="#06010a" stopOpacity="1" />
+        </linearGradient>
+
+        <filter id={`${p}-sakuraglow`} x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="2.2" result="b" />
+          <feMerge>
+            <feMergeNode in="b" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+
+      {/* Sky */}
+      <rect width="400" height="200" fill={u('twilight')} />
+
+      {/* Luminous Full Moon at (310, 62) with soft rose-gold halo */}
+      <motion.circle
+        cx="310"
+        cy="62"
+        r="54"
+        fill={u('moonhalo')}
+        animate={a ? { scale: [0.94, 1.06, 0.94], opacity: [0.75, 1, 0.75] } : undefined}
+        transition={loop(4.8)}
+      />
+      <circle cx="310" cy="62" r="24" fill="#fff1f2" filter={u('sakuraglow')} opacity="0.95" />
+      <circle cx="310" cy="62" r="23.5" fill="#fef08a" opacity="0.3" />
+
+      {/* Distant Mountain Ridges */}
+      <polygon points="0,200 0,132 45,124 110,140 180,122 245,136 320,118 375,130 400,125 400,200" fill="#1f0924" />
+      <polygon points="0,200 0,148 60,140 135,152 205,138 270,149 340,136 400,146 400,200" fill="#120417" opacity="0.9" />
+
+      {/* Tranquil Lake Below (y=158..200) with reflecting pink/gold water ripples */}
+      <rect x="0" y="156" width="400" height="44" fill={u('waterfade')} />
+      <g stroke="#f472b6" strokeWidth="0.8" opacity="0.4">
+        {[162, 168, 174, 182, 190].map((y, i) => (
+          <motion.line
+            key={i}
+            x1={230 - i * 14}
+            y1={y}
+            x2={370 + i * 8}
+            y2={y}
+            strokeDasharray="14 10 32 8"
+            animate={a ? { x: [-15, 15, -15], opacity: [0.25, 0.65, 0.25] } : undefined}
+            transition={loop(3 + i * 0.8, { delay: i * 0.4 })}
+          />
+        ))}
+      </g>
+
+      {/* Organic Gnarled Cherry Tree Branch from Top-Left */}
+      <g stroke="#3b0764" strokeLinecap="round" fill="none">
+        <path d="M -8 18 Q 45 42, 92 24 T 172 38 T 240 28" strokeWidth="4.2" opacity="0.9" />
+        <path d="M 85 26 Q 105 48, 134 54" strokeWidth="2.2" opacity="0.85" />
+        <path d="M 160 36 Q 175 62, 150 78" strokeWidth="1.8" opacity="0.8" />
+        <path d="M 40 32 Q 52 56, 38 72" strokeWidth="1.8" opacity="0.8" />
+      </g>
+
+      {/* Detailed 5-Petal Sakura Blossoms Clustered on Branch */}
+      {[
+        { x: 92, y: 24, s: 1 },
+        { x: 134, y: 54, s: 0.9 },
+        { x: 150, y: 78, s: 0.8 },
+        { x: 172, y: 38, s: 1.1 },
+        { x: 232, y: 28, s: 0.85 },
+        { x: 62, y: 34, s: 0.9 },
+        { x: 38, y: 72, s: 0.75 },
+      ].map((b, i) => (
+        <g key={i} transform={`translate(${b.x} ${b.y}) scale(${b.s})`}>
+          {Array.from({ length: 5 }, (_, k) => {
+            const rot = (k / 5) * 360;
+            return (
+              <ellipse
+                key={k}
+                cx="0"
+                cy="-6.5"
+                rx="3.5"
+                ry="5"
+                fill="#fbcfe8"
+                opacity="0.92"
+                transform={`rotate(${rot})`}
+              />
+            );
+          })}
+          <circle r="2.2" fill="#be185d" />
+          <circle r="1.1" fill="#fef08a" />
+        </g>
+      ))}
+
+      {/* 28 Drifting / Rotating Blossoms Carried Across Wind */}
+      {SAKURA_BLOSSOMS.map((fl, i) => (
+        <motion.g
+          key={i}
+          transform={`translate(${fl.x} ${fl.y}) scale(${fl.scale})`}
+          animate={a ? {
+            x: [0, fl.driftX, fl.driftX * 1.8],
+            y: [0, fl.driftY * 0.5, fl.driftY],
+            rotate: [0, fl.spin + 180, fl.spin + 360],
+            opacity: [0.3, 0.95, 0.2],
+          } : undefined}
+          transition={loop(fl.dur, { delay: fl.delay, ease: 'linear' })}
+        >
+          {Array.from({ length: 5 }, (_, k) => (
+            <ellipse
+              key={k}
+              cx="0"
+              cy="-5"
+              rx="2.6"
+              ry="4"
+              fill="#fbcfe8"
+              opacity="0.85"
+              transform={`rotate(${(k / 5) * 360})`}
+            />
+          ))}
+          <circle r="1.2" fill="#db2777" />
+        </motion.g>
+      ))}
+
+      {/* Haiku / Aesthetic Banner Legend */}
+      <text x="28" y="24" {...mono} fontSize="5" fontWeight="700" fill="#fdf2f8" letterSpacing="1.2" opacity="0.9">
+        春の風 // SAKURA SANCTUARY
+      </text>
+      <text x="28" y="184" {...mono} fontSize="4.8" fill="#fce7f3" letterSpacing="0.8" opacity="0.75">
+        TRANQUIL TWILIGHT · PETAL WIND DRIFT
+      </text>
+    </>
+  );
+}
+
+/* ================================================================== */
+/*  13. AURORA FJORD — arctic night, waving curtains & glacial fjord   */
+/* ================================================================== */
+
+const AURORA_STARS = (() => {
+  const r = rng(256);
+  return Array.from({ length: 60 }, () => ({
+    cx: r() * 400,
+    cy: r() * 125,
+    r: 0.35 + r() * 1.1,
+    dur: 2 + r() * 3,
+    delay: r() * 3.5,
+    color: r() > 0.7 ? '#67e8f9' : r() > 0.4 ? '#a7f3d0' : '#f8fafc',
+  }));
+})();
+
+function AuroraFjord({ a, p }: SceneProps) {
+  const u = (s: string) => `url(#${p}-${s})`;
+  const mono = { fontFamily: MONO } as const;
+
+  return (
+    <>
+      <defs>
+        {/* Arctic midnight sky */}
+        <linearGradient id={`${p}-arcticsky`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#020617" />
+          <stop offset="50%" stopColor="#041e24" />
+          <stop offset="100%" stopColor="#072a30" />
+        </linearGradient>
+
+        <linearGradient id={`${p}-auroragreen`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#34d399" stopOpacity="0" />
+          <stop offset="50%" stopColor="#34d399" stopOpacity="0.75" />
+          <stop offset="100%" stopColor="#065f46" stopOpacity="0" />
+        </linearGradient>
+
+        <linearGradient id={`${p}-aurorateal`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#2dd4bf" stopOpacity="0" />
+          <stop offset="50%" stopColor="#2dd4bf" stopOpacity="0.8" />
+          <stop offset="100%" stopColor="#0f766e" stopOpacity="0" />
+        </linearGradient>
+
+        <linearGradient id={`${p}-aurorablue`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#38bdf8" stopOpacity="0" />
+          <stop offset="50%" stopColor="#38bdf8" stopOpacity="0.65" />
+          <stop offset="100%" stopColor="#0369a1" stopOpacity="0" />
+        </linearGradient>
+
+        <linearGradient id={`${p}-aurorapurple`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#a855f7" stopOpacity="0" />
+          <stop offset="50%" stopColor="#c084fc" stopOpacity="0.6" />
+          <stop offset="100%" stopColor="#581c87" stopOpacity="0" />
+        </linearGradient>
+
+        <linearGradient id={`${p}-fjordwater`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#041820" stopOpacity="0.95" />
+          <stop offset="100%" stopColor="#01060a" stopOpacity="1" />
+        </linearGradient>
+
+        <filter id={`${p}-auroraglow`} x="-30%" y="-40%" width="160%" height="180%">
+          <feGaussianBlur stdDeviation="8" result="b" />
+          <feMerge>
+            <feMergeNode in="b" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+
+      {/* Arctic Midnight Sky */}
+      <rect width="400" height="200" fill={u('arcticsky')} />
+
+      {/* 60 Twinkling Arctic Stars */}
+      {AURORA_STARS.map((s, i) => (
+        <motion.circle
+          key={i}
+          cx={s.cx}
+          cy={s.cy}
+          r={s.r}
+          fill={s.color}
+          animate={a ? { opacity: [0.2, 0.95, 0.2] } : undefined}
+          transition={loop(s.dur, { delay: s.delay })}
+        />
+      ))}
+
+      {/* 4 Multi-Layered Undulating Aurora Borealis Curtains with Vertical Striations */}
+      <g filter={u('auroraglow')}>
+        {/* Layer 1: Violet curtain in upper sky */}
+        <motion.path
+          d="M -20 32 C 80 58, 160 12, 250 48 S 360 22, 420 52 L 420 86 C 360 62, 260 88, 180 56 S 60 92, -20 64 Z"
+          fill={u('aurorapurple')}
+          animate={a ? {
+            d: [
+              "M -20 32 C 80 58, 160 12, 250 48 S 360 22, 420 52 L 420 86 C 360 62, 260 88, 180 56 S 60 92, -20 64 Z",
+              "M -20 44 C 90 22, 170 52, 240 28 S 370 56, 420 38 L 420 74 C 360 92, 250 64, 170 82 S 70 58, -20 80 Z",
+              "M -20 32 C 80 58, 160 12, 250 48 S 360 22, 420 52 L 420 86 C 360 62, 260 88, 180 56 S 60 92, -20 64 Z",
+            ],
+            opacity: [0.65, 0.95, 0.65],
+          } : undefined}
+          transition={loop(9.5)}
+        />
+
+        {/* Layer 2: Cyan curtain */}
+        <motion.path
+          d="M -30 46 C 70 82, 180 34, 270 78 S 360 48, 430 84 L 430 118 C 360 88, 280 114, 190 76 S 60 120, -30 92 Z"
+          fill={u('aurorablue')}
+          animate={a ? {
+            d: [
+              "M -30 46 C 70 82, 180 34, 270 78 S 360 48, 430 84 L 430 118 C 360 88, 280 114, 190 76 S 60 120, -30 92 Z",
+              "M -30 62 C 60 42, 170 86, 260 52 S 380 92, 430 64 L 430 102 C 370 126, 270 88, 180 118 S 50 82, -30 110 Z",
+              "M -30 46 C 70 82, 180 34, 270 78 S 360 48, 430 84 L 430 118 C 360 88, 280 114, 190 76 S 60 120, -30 92 Z",
+            ],
+            opacity: [0.7, 1, 0.7],
+          } : undefined}
+          transition={loop(8)}
+        />
+
+        {/* Layer 3: Main Emerald Green curtain */}
+        <motion.path
+          d="M -20 64 C 90 108, 190 52, 290 98 S 370 66, 420 104 L 420 138 C 360 108, 280 136, 180 96 S 70 142, -20 112 Z"
+          fill={u('auroragreen')}
+          animate={a ? {
+            d: [
+              "M -20 64 C 90 108, 190 52, 290 98 S 370 66, 420 104 L 420 138 C 360 108, 280 136, 180 96 S 70 142, -20 112 Z",
+              "M -20 78 C 80 62, 180 112, 280 72 S 390 118, 420 86 L 420 124 C 380 146, 270 112, 170 146 S 60 102, -20 132 Z",
+              "M -20 64 C 90 108, 190 52, 290 98 S 370 66, 420 104 L 420 138 C 360 108, 280 136, 180 96 S 70 142, -20 112 Z",
+            ],
+            opacity: [0.85, 1, 0.85],
+          } : undefined}
+          transition={loop(7.2)}
+        />
+
+        {/* Layer 4: Teal accent wave */}
+        <motion.path
+          d="M -10 82 C 100 124, 210 74, 300 114 S 380 88, 420 120 L 420 148 C 370 122, 290 148, 200 112 S 80 154, -10 130 Z"
+          fill={u('aurorateal')}
+          animate={a ? {
+            opacity: [0.55, 0.9, 0.55],
+            y: [0, -6, 0],
+          } : undefined}
+          transition={loop(6.4)}
+        />
+      </g>
+
+      {/* Vertical geomagnetic ray striations across the curtains */}
+      <g stroke="#6ee7b7" strokeWidth="0.75" opacity="0.35" strokeDasharray="4 6">
+        {Array.from({ length: 18 }, (_, i) => {
+          const x = 16 + i * 21.5;
+          return (
+            <motion.line
+              key={i}
+              x1={x}
+              y1={32 + (i % 4) * 8}
+              x2={x}
+              y2={125 + (i % 3) * 6}
+              animate={a ? { opacity: [0.15, 0.55, 0.15], y1: [32, 26, 32] } : undefined}
+              transition={loop(3 + (i % 4) * 0.8, { delay: i * 0.2 })}
+            />
+          );
+        })}
+      </g>
+
+      {/* Sharp Dual-Toned Snow-Capped Alpine Mountain Peaks (y=124..168) */}
+      <g>
+        {/* Mountain Base Silhouette */}
+        <polygon points="0,200 0,148 42,126 88,154 136,128 178,146 226,122 284,152 338,124 382,148 400,136 400,200" fill="#020d14" />
+
+        {/* Lit Face Catching Emerald/Cyan Rim Light */}
+        <polyline
+          points="0,148 42,126 88,154 136,128 178,146 226,122 284,152 338,124 382,148 400,136"
+          fill="none"
+          stroke="#2dd4bf"
+          strokeWidth="1.1"
+          opacity="0.85"
+        />
+
+        {/* Snow Caps on Peaks */}
+        <polygon points="42,126 54,136 32,135" fill="#e0f2fe" opacity="0.9" />
+        <polygon points="136,128 148,138 124,137" fill="#e0f2fe" opacity="0.9" />
+        <polygon points="226,122 242,134 212,133" fill="#e0f2fe" opacity="0.95" />
+        <polygon points="338,124 352,136 324,135" fill="#e0f2fe" opacity="0.9" />
+      </g>
+
+      {/* Dark Glacial Fjord Foreground (y=168..200) */}
+      <rect x="0" y="166" width="400" height="34" fill={u('fjordwater')} />
+
+      {/* Shimmering Horizontal Aurora Water Reflections */}
+      <g stroke="#34d399" strokeWidth="0.8" opacity="0.5">
+        {[172, 178, 184, 192].map((y, i) => (
+          <motion.line
+            key={i}
+            x1={50 + i * 20}
+            y1={y}
+            x2={350 - i * 15}
+            y2={y}
+            strokeDasharray="18 12 36 10"
+            stroke={i % 2 === 0 ? '#34d399' : '#38bdf8'}
+            animate={a ? { x: [-20, 20, -20], opacity: [0.3, 0.75, 0.3] } : undefined}
+            transition={loop(3.6 + i * 0.8, { delay: i * 0.3 })}
+          />
+        ))}
+      </g>
+
+      {/* Arctic Telemetry Banner Header */}
+      <text x="24" y="24" {...mono} fontSize="5" fontWeight="700" fill="#a7f3d0" letterSpacing="1.2" opacity="0.9">
+        AURORA BOREALIS // GEOMAGNETIC Kp 8.4
+      </text>
+      <text x="376" y="24" textAnchor="end" {...mono} fontSize="4.8" fill="#38bdf8" letterSpacing="0.8" opacity="0.75">
+        TROMSØ 69°39′N · ARCTIC FJORD
+      </text>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Exported scene components                                          */
+/* ------------------------------------------------------------------ */
+
+export {
+  AbyssalBloom,
+  NeonHorizon,
+  KeyforgeBlueprint,
+  SolarCoronach,
+  NullProtocol,
+  HellfireInferno,
+  GrandmasterCosmos,
+  GodspeedWarp,
+  VoidMonolith,
+  MatrixMainframe,
+  MidnightGoldVault,
+  SakuraSanctuary,
+  AuroraFjord,
+};
 export type { SceneProps };

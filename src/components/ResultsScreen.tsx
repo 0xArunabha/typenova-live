@@ -25,6 +25,7 @@ import {
   calculateXPProgression,
 } from '@/lib/scoringEngine';
 import { getAruPersona, getAruDebriefPolicy, generateAruDebrief, ARU_PERSONAS } from '@/lib/aiClient';
+import { useOptionalSmartEngineConfig } from '@/context/SmartEngineContext';
 
 export interface ResultsScreenProps {
   wpm: number;
@@ -68,6 +69,7 @@ export interface ResultsScreenProps {
   onSignIn?: () => void;
   onToggleAru?: () => void;
   onOpenFeatures?: () => void;
+  hotkeysDisabled?: boolean;
 }
 
 const PERSONA_ICONS: Record<string, typeof Crosshair> = {
@@ -90,6 +92,7 @@ export function ResultsScreen({
   keystrokeLog = [],
   onReset, onWatchReplay, onStartMicroDrill, onStartSmartDrill, isSmartDrillGenerating,
   onSignIn, onToggleAru, onOpenFeatures,
+  hotkeysDisabled = false,
   ghostTimeline, ghostLabel, ghostDeltaS, ghostDeltaAcc, ghostDeltaCons, ghostDeltaStreak,
   compact = false,
   hideActions = false
@@ -133,11 +136,10 @@ export function ResultsScreen({
   const [isDebriefLoading, setIsDebriefLoading] = useState(false);
   const [debriefDismissed, setDebriefDismissed] = useState(false);
 
-  const currentPersona = useMemo(() => {
-    const pKey = getAruPersona();
-    return ARU_PERSONAS[pKey] || ARU_PERSONAS.tactical;
-  }, []);
-  const debriefPolicy = useMemo(() => getAruDebriefPolicy(), []);
+  const engineConfig = useOptionalSmartEngineConfig();
+  const activePersonaId = engineConfig?.persona ?? getAruPersona();
+  const debriefPolicy = engineConfig?.debriefPolicy ?? getAruDebriefPolicy();
+  const currentPersona = ARU_PERSONAS[activePersonaId] || ARU_PERSONAS.tactical;
 
   const extractedWeakKeys = useMemo(() => {
     const errorMap: Record<string, { total: number; errors: number }> = {};
@@ -173,14 +175,14 @@ export function ResultsScreen({
         cpi: evaluatedCpi,
         weakKeys: extractedWeakKeys,
       };
-      const debrief = await generateAruDebrief(telemetry, getAruPersona());
+      const debrief = await generateAruDebrief(telemetry, activePersonaId);
       setAruDebrief(debrief.insight);
     } catch {
-      setAruDebrief('Race telemetry logged. Biomechanical cadence and rhythm recorded.');
+      setAruDebrief('Run stats logged. Pacing and rhythm recorded.');
     } finally {
       setIsDebriefLoading(false);
     }
-  }, [wpm, accuracy, consistency, evaluatedBurstWpm, evaluatedGrade, evaluatedCpi, extractedWeakKeys]);
+  }, [wpm, accuracy, consistency, evaluatedBurstWpm, evaluatedGrade, evaluatedCpi, extractedWeakKeys, activePersonaId]);
 
   useEffect(() => {
     if (debriefPolicy === 'always') {
@@ -233,8 +235,22 @@ export function ResultsScreen({
     return worstKeys.slice(0, 5);
   }, [keystrokeLog]);
 
+  // ─── Guest Conversion State & Handlers ───────────────────────────
+  const [showFeaturesModal, setShowFeaturesModal] = useState(false);
+  const [guestCalloutDismissed, setGuestCalloutDismissed] = useState(false);
+  const [isSavingGuestScore, setIsSavingGuestScore] = useState(false);
+
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
+      if (hotkeysDisabled) return;
+      if (showFeaturesModal) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setShowFeaturesModal(false);
+        }
+        return;
+      }
+      if (hideActions) return;
       const activeEl = document.activeElement;
       if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || (activeEl as HTMLElement).isContentEditable)) return;
       if (e.key === 'Tab' || e.key === 'Enter') {
@@ -250,7 +266,7 @@ export function ResultsScreen({
       window.removeEventListener('keydown', handleKey);
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
     };
-  }, [onReset]);
+  }, [onReset, hotkeysDisabled, showFeaturesModal, hideActions]);
 
   const handleShare = async () => {
     setShareStatus('RENDERING...');
@@ -277,11 +293,6 @@ export function ResultsScreen({
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
     timeoutRef.current = setTimeout(() => setShareStatus(''), 3000);
   };
-
-  // â”€â”€â”€ Guest Conversion State & Handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const [showFeaturesModal, setShowFeaturesModal] = useState(false);
-  const [guestCalloutDismissed, setGuestCalloutDismissed] = useState(false);
-  const [isSavingGuestScore, setIsSavingGuestScore] = useState(false);
 
   const handleGuestSaveScore = useCallback(() => {
     setIsSavingGuestScore(true);
@@ -391,7 +402,7 @@ export function ResultsScreen({
                 )}
                 {ghostDeltaCons !== undefined && (
                   <>
-                    <span className="text-white/20">Â·</span>
+                    <span className="text-white/20">·</span>
                     <span className={ghostDeltaCons >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
                       {ghostDeltaCons >= 0 ? `+${ghostDeltaCons.toFixed(1)}%` : `${ghostDeltaCons.toFixed(1)}%`} CONS
                     </span>
@@ -399,7 +410,7 @@ export function ResultsScreen({
                 )}
                 {ghostDeltaStreak !== undefined && (
                   <>
-                    <span className="text-white/20">Â·</span>
+                    <span className="text-white/20">·</span>
                     <span className={ghostDeltaStreak >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
                       {ghostDeltaStreak >= 0 ? `+${ghostDeltaStreak}` : `${ghostDeltaStreak}`} STREAK
                     </span>
@@ -429,7 +440,7 @@ export function ResultsScreen({
         )}
       </div>
 
-      {/* â”€â”€ ARU NEURO-DEBRIEF CARD â”€â”€ */}
+      {/* ── ARU NEURO-DEBRIEF CARD ── */}
       {!debriefDismissed && (
         <motion.div
           initial={{ opacity: 0, y: 10 }}
@@ -456,7 +467,7 @@ export function ResultsScreen({
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-black tracking-wider uppercase text-white">
-                    Aru Neuro-Debrief
+                    Aru Match Debrief
                   </span>
                   <span
                     className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full border uppercase flex items-center gap-1.5"
@@ -478,7 +489,7 @@ export function ResultsScreen({
                   {isDebriefLoading ? (
                     <span className="flex items-center gap-2 text-zinc-400 font-mono not-italic">
                       <Loader2 size={13} className="animate-spin" style={{ color: `rgb(${theme?.glowPrimary || '6, 182, 212'})` }} />
-                      Analyzing race telemetry & biomechanical friction...
+                      Analyzing run pacing and error patterns...
                     </span>
                   ) : aruDebrief ? (
                     <span>
@@ -504,7 +515,7 @@ export function ResultsScreen({
                     </span>
                   ) : (
                     <span className="text-zinc-400 not-italic">
-                      Telemetry recorded. Ready to analyze race pacing and error clusters.
+                      Run stats recorded. Ready to analyze pacing and error clusters.
                     </span>
                   )}
                 </div>
@@ -537,6 +548,17 @@ export function ResultsScreen({
                   className="px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider text-zinc-300 bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer"
                 >
                   Request Debrief
+                </button>
+              )}
+
+              {onToggleAru && (
+                <button
+                  type="button"
+                  onClick={onToggleAru}
+                  className="px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider text-zinc-200 bg-white/5 hover:bg-white/10 border border-white/10 transition-colors flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Bot size={13} style={{ color: `rgb(${theme?.glowPrimary || '6, 182, 212'})` }} />
+                  <span>Ask Aru</span>
                 </button>
               )}
 
@@ -632,9 +654,9 @@ export function ResultsScreen({
                 />
                 <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider font-bold">
                   <span className="text-white">Guest Benchmark Logged</span>
-                  <span className="text-white/20">â€¢</span>
+                  <span className="text-white/20">•</span>
                   <span style={{ color: `rgb(${theme?.glowPrimary || '6, 182, 212'})` }}>
-                    {wpm} WPM Â· Grade {evaluatedGrade} Â· {accuracy}% ACC
+                    {wpm} WPM · Grade {evaluatedGrade} · {accuracy}% ACC
                   </span>
                 </div>
               </div>
@@ -729,7 +751,7 @@ export function ResultsScreen({
                     <ChevronRight size={14} className="opacity-60 group-hover:opacity-100 transition-opacity" />
                   </div>
                   <div className="text-[11px] text-zinc-400 mt-1 leading-snug">
-                    Inspect biomechanical friction, error clusters, and launch targeted weak-finger drills.
+                    Inspect finger pacing, error clusters, and launch targeted drills.
                   </div>
                 </div>
               </button>
@@ -925,7 +947,7 @@ export function ResultsScreen({
                 <span className="text-[10px] xl:text-xs font-mono text-zinc-500">1.00x</span>
               </div>
               <div className="text-3xl xl:text-4xl font-black text-white font-mono">{effectiveXpBreakdown.baseXp} <span className="text-xs text-zinc-500">XP</span></div>
-              <span className="text-[11px] xl:text-xs text-zinc-400 mt-2">Speed Ã— Length baseline</span>
+              <span className="text-[11px] xl:text-xs text-zinc-400 mt-2">Speed × Length baseline</span>
             </div>
 
             {/* Flawless Bonus */}
@@ -1011,7 +1033,7 @@ export function ResultsScreen({
                 {effectiveXpBreakdown.consistencyBonusPct > 0 ? `+${effectiveXpBreakdown.consistencyBonusPct}% XP` : '+0%'}
               </div>
               <span className="text-[11px] text-zinc-400 mt-2">
-                {consistency >= 92 ? 'â‰¥92% Master Cadence' : consistency >= 85 ? 'â‰¥85% Steady Cadence' : `${consistency}% (â‰¥85% needed)`}
+                {consistency >= 92 ? '≥92% Master Cadence' : consistency >= 85 ? '≥85% Steady Cadence' : `${consistency}% (≥85% needed)`}
               </span>
             </div>
           </div>
@@ -1021,7 +1043,7 @@ export function ResultsScreen({
             <div className="flex items-center gap-1.5 flex-nowrap sm:flex-wrap text-[11px] sm:text-xs min-w-max">
               <span className="text-zinc-500">FORMULA:</span>
               <span className="text-white font-bold">{effectiveXpBreakdown.baseXp} Base</span>
-              <span>Ã—</span>
+              <span>×</span>
               <span>(1.0 +</span>
               <span className={effectiveXpBreakdown.flawlessBonusPct > 0 ? 'text-amber-300 font-bold' : 'text-zinc-600'}>
                 0.{effectiveXpBreakdown.flawlessBonusPct.toString().padStart(2, '0')} Flawless
@@ -1263,7 +1285,7 @@ export function ResultsScreen({
                     <span className="font-bold text-sm text-white">CyberHands RPG</span>
                   </div>
                   <p className="text-[11px] text-zinc-400 leading-relaxed">
-                    Earn XP, upgrade mechanical switches, and customize your cybernetic operator dossier.
+                    Earn XP, upgrade mechanical switches, and customize your operator dossier.
                   </p>
                 </div>
 
@@ -1317,10 +1339,10 @@ export function ResultsScreen({
                     >
                       <Bot size={16} style={{ color: `rgb(${theme?.glowPrimary || '6, 182, 212'})` }} />
                     </div>
-                    <span className="font-bold text-sm text-white">Neural Coach Aru</span>
+                    <span className="font-bold text-sm text-white">AI Coach Aru</span>
                   </div>
                   <p className="text-[11px] text-zinc-400 leading-relaxed">
-                    Biomechanic keystroke interval (IKI) analytics and automated personalized drills.
+                    Keystroke interval (IKI) analytics and targeted practice drills.
                   </p>
                 </div>
               </div>

@@ -417,7 +417,7 @@ export function AcademySkillTree({
 
             <div className="min-w-0">
               <h2 className="font-sans text-xl font-bold tracking-tight text-white sm:text-2xl">
-                Neural Academy
+                Typing Academy
               </h2>
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 <span className="font-mono text-[11px] tabular-nums text-zinc-400">

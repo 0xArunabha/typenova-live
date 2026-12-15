@@ -5,6 +5,9 @@ import {
 } from 'lucide-react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AruStats } from '@/components/AIChatBot';
+import type { TechAiState } from '@/lib/technicianBrain';
+import type { TechnicianCapabilities } from '@/components/SupportTechnician';
+import { OperatorRegistrationModal } from '@/components/auth/OperatorRegistrationModal';
 import { lazyWithRetry } from '@/lib/lazyWithRetry';
 
 const DailyQuestsPanel = lazyWithRetry(() => import('@/components/DailyQuestsPanel').then(m => ({ default: m.DailyQuestsPanel })), 'DailyQuestsPanel');
@@ -29,6 +32,7 @@ import type { useRPGSystem } from '@/hooks/useRPGSystem';
 import type { useQuests } from '@/hooks/useQuests';
 
 import type { useFriends } from '@/hooks/useFriends';
+import type { UseMessagesReturn } from '@/hooks/useMessages';
 import type { useChallenges } from '@/hooks/useChallenges';
 import type { ModalKey, ModalState } from '@/lib/layout';
 import { achievementIcon } from '@/lib/achievementIcons';
@@ -73,6 +77,7 @@ interface AppModalManagerProps {
   rpg: ReturnType<typeof useRPGSystem>;
   quests: ReturnType<typeof useQuests>;
   friendsState: ReturnType<typeof useFriends>;
+  commsState?: UseMessagesReturn;
   challenges: ReturnType<typeof useChallenges>;
   dailyStreak: number;
   pbGhost: { wpm: number; samples: PaceSample[] } | null;
@@ -87,14 +92,15 @@ interface AppModalManagerProps {
   isRankedMatch?: boolean;
   tetrisEffect: boolean;
   isAruOpen: boolean;
+  shouldMountAru?: boolean;
   shouldHideClutter: boolean;
   nameInput: string;
   nameErr: string;
   savingName: boolean;
   aruStats?: AruStats;
-  techAiState?: any;
-  techModifiersMemo?: any;
-  techCapabilities?: any;
+  techAiState?: Partial<TechAiState>;
+  techModifiersMemo?: Record<string, boolean>;
+  techCapabilities?: TechnicianCapabilities;
   // Handlers
   onCloseModal: () => void;
   /** Swap this dialog for another one (god mode → bug reports). */
@@ -151,6 +157,7 @@ export const AppModalManager = memo(function AppModalManager({
   rpg,
   quests,
   friendsState,
+  commsState,
   challenges,
   dailyStreak,
   pbGhost,
@@ -164,6 +171,7 @@ export const AppModalManager = memo(function AppModalManager({
   isRankedMatch: _isRankedMatch,
   tetrisEffect,
   isAruOpen,
+  shouldMountAru = false,
   shouldHideClutter,
   nameInput,
   nameErr,
@@ -196,25 +204,33 @@ export const AppModalManager = memo(function AppModalManager({
   onInstantFinish,
   raceActive,
 }: AppModalManagerProps) {
-  // Global Escape key listener & body scroll lock for open dialogs
+  // Global Escape key listener & body scroll lock for open dialogs and Aru drawer
   useEffect(() => {
-    if (!activeModal) return;
+    if (!activeModal && !isAruOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onCloseModal();
+        if (activeModal) {
+          onCloseModal();
+        } else if (isAruOpen) {
+          onCloseAru();
+        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    if (activeModal) {
+      document.body.style.overflow = 'hidden';
+    }
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = originalOverflow;
+      if (activeModal) {
+        document.body.style.overflow = originalOverflow;
+      }
     };
-  }, [activeModal, onCloseModal]);
+  }, [activeModal, isAruOpen, onCloseModal, onCloseAru]);
 
   return (
     <>
@@ -333,38 +349,19 @@ export const AppModalManager = memo(function AppModalManager({
       })()}
 
       {/* First-login: choose a leaderboard display name */}
-      {cloud.status === 'needs-username' && (
-        <div className="fixed inset-0 z-[700] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-300">
-          <div className="bg-zinc-950 border border-zinc-800 rounded-[2.5rem] p-8 md:p-10 w-full max-w-md shadow-2xl lucid-scale" style={{ '--delay': '0ms' } as React.CSSProperties}>
-            <div className="flex justify-center mb-4"><Trophy className={theme.text} size={40} /></div>
-            <h2 className="text-2xl font-black text-white text-center tracking-widest uppercase mb-2">Choose your name</h2>
-            <p className="text-center text-zinc-500 text-xs font-bold mb-6">This is how you'll appear on the leaderboard. Progress on this device will sync to your account.</p>
-            <input
-              type="text"
-              value={nameInput}
-              onChange={e => { onSetNameInput(e.target.value); onSetNameErr(''); }}
-              onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !savingName) onSubmitUsername(); }}
-              placeholder="ENTER NAME..."
-              maxLength={12}
-              autoFocus
-              className="w-full bg-white/[0.04] border border-white/10 rounded-2xl px-6 py-4 text-white font-black text-xl uppercase text-center focus:outline-none focus:border-white/30 placeholder:text-zinc-600"
-            />
-            {nameErr && <p className="text-red-400 text-xs font-black tracking-widest text-center mt-3 uppercase">{nameErr}</p>}
-            <button
-              onClick={onSubmitUsername}
-              disabled={savingName}
-              className={`w-full mt-5 px-8 py-4 bg-white/10 hover:bg-white/20 text-white font-black tracking-widest rounded-2xl transition-all disabled:opacity-50 cursor-pointer ${theme.text}`}
-            >
-              {savingName ? 'SAVING…' : 'CONTINUE'}
-            </button>
-            <button
-              onClick={() => { void auth.signOut(); }}
-              className="w-full mt-2 px-4 py-2 text-zinc-500 hover:text-zinc-300 text-[10px] font-black tracking-widest uppercase transition-colors cursor-pointer"
-            >
-              Cancel & sign out
-            </button>
-          </div>
-        </div>
+      {(cloud.status === 'needs-username' || (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('mockRegistration'))) && (
+        <OperatorRegistrationModal
+          auth={auth}
+          rpg={rpg}
+          theme={theme}
+          nameInput={nameInput}
+          nameErr={nameErr}
+          savingName={savingName}
+          onSetNameInput={onSetNameInput}
+          onSetNameErr={onSetNameErr}
+          onSubmitUsername={onSubmitUsername}
+          onPlayPreviewSound={onPlayPreviewSound}
+        />
       )}
 
       {/* ─── MODAL LAYER ─── */}
@@ -520,6 +517,9 @@ export const AppModalManager = memo(function AppModalManager({
               friends={friendsState.friends}
               onClose={onCloseModal}
               theme={theme}
+              comms={commsState}
+              onChallengeFriend={onChallengeFriend}
+              onOpenProfile={onOpenProfile}
             />
           ) : null;
 
@@ -608,8 +608,8 @@ export const AppModalManager = memo(function AppModalManager({
       })()}
       </Suspense>
 
-      {/* Ask Aru AI Drawer */}
-      {isAruOpen && (
+      {/* Ask Aru AI Drawer (lazy-mounted on first open and kept alive for exit animations) */}
+      {(shouldMountAru || isAruOpen) && (
         <Suspense fallback={null}>
           <AIChatBot
             stats={aruStats}

@@ -23,7 +23,7 @@
 //    weight kept only so the scene bodies stay diffable against the originals.
 // ═══════════════════════════════════════════════════════════════════════
 
-import { useMemo } from 'react';
+import { useMemo, useId } from 'react';
 import { motion } from 'framer-motion';
 import { mulberry32 } from '@/utils/seededRandom';
 import {
@@ -35,6 +35,11 @@ import {
     HellfireInferno,
     GrandmasterCosmos,
     GodspeedWarp,
+    VoidMonolith,
+    MatrixMainframe,
+    MidnightGoldVault,
+    SakuraSanctuary,
+    AuroraFjord,
 } from './AnimatedBanners';
 
 /* ─── Deterministic noise ─────────────────────────────────────────────── */
@@ -241,7 +246,7 @@ function StarField({
 }
 
 /** Soft blurred ribbons — aurora, smoke, nebula veils. */
-function Ribbons({
+export function Ribbons({
     seed,
     colors,
     bands = 3,
@@ -295,7 +300,7 @@ function Ribbons({
 }
 
 /** Turbulence cloud — nebulae, fog, smoke. The one expensive pass. */
-function Clouds({
+export function Clouds({
     seed,
     color,
     freq = 0.012,
@@ -335,7 +340,7 @@ function Clouds({
 
 
 /** Orthogonal circuit traces with solder pads. */
-function Circuitry({
+export function Circuitry({
     seed,
     color,
     opacity = 0.55,
@@ -415,7 +420,7 @@ function Circuitry({
 }
 
 /** Matrix code rain — glyph-ish dashes that fall at per-column speeds. */
-function CodeRain({ seed, color, animate }: { seed: string; color: string; animate: boolean }) {
+export function CodeRain({ seed, color, animate }: { seed: string; color: string; animate: boolean }) {
     const cols = useMemo(() => {
         const rng = makeRng(hashSeed(`rain:${seed}`));
         return Array.from({ length: 30 }, (_, i) => ({
@@ -500,7 +505,7 @@ export function Fissures({ seed, color, hot, animate = false }: { seed: string; 
 
 
 /** Drifting motes — embers, petals, snow, gold dust, bubbles. */
-function Motes({
+export function Motes({
     seed,
     color,
     count = 26,
@@ -613,11 +618,12 @@ export function Streaks({ seed, color, animate = true }: { seed: string; color: 
 }
 
 /** Animated sweeping sheen highlight for luxury materials. */
-function SheenSweep({ color = '#fef08a', animate = false }: { color?: string; animate?: boolean }) {
+export function SheenSweep({ id = 'sheen-sweep', color = '#fef08a', animate = false }: { id?: string; color?: string; animate?: boolean }) {
+    const gradId = `${id}-grad`;
     return (
         <>
             <defs>
-                <linearGradient id="sheen-sweep-grad" x1="0" y1="0" x2="1" y2="0">
+                <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="0">
                     <stop offset="0%" stopColor={color} stopOpacity="0" />
                     <stop offset="50%" stopColor={color} stopOpacity="0.32" />
                     <stop offset="100%" stopColor={color} stopOpacity="0" />
@@ -628,7 +634,7 @@ function SheenSweep({ color = '#fef08a', animate = false }: { color?: string; an
                 y={0}
                 width={100}
                 height={VB.h}
-                fill="url(#sheen-sweep-grad)"
+                fill={`url(#${gradId})`}
                 transform="skewX(-24)"
                 animate={animate ? { x: [-130, VB.w + 150] } : { x: VB.w * 0.4 }}
                 transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut', repeatDelay: 2 }}
@@ -638,7 +644,7 @@ function SheenSweep({ color = '#fef08a', animate = false }: { color?: string; an
 }
 
 /** Carbon-fibre weave, drawn as a real 2×2 twill pattern. */
-function CarbonWeave({ id, opacity = 0.5 }: { id: string; opacity?: number }) {
+export function CarbonWeave({ id, opacity = 0.5 }: { id: string; opacity?: number }) {
     return (
         <>
             <defs>
@@ -646,11 +652,11 @@ function CarbonWeave({ id, opacity = 0.5 }: { id: string; opacity?: number }) {
                     <rect width="12" height="12" fill="#0b0b0d" />
                     <rect width="6" height="6" fill="#17171b" />
                     <rect x="6" y="6" width="6" height="6" fill="#17171b" />
-                    <rect width="6" height="6" fill="url(#cw-sheen)" opacity="0.5" />
-                    <rect x="6" y="6" width="6" height="6" fill="url(#cw-sheen)" opacity="0.5" />
+                    <rect width="6" height="6" fill={`url(#${id}-sheen)`} opacity="0.5" />
+                    <rect x="6" y="6" width="6" height="6" fill={`url(#${id}-sheen)`} opacity="0.5" />
                 </pattern>
-                <linearGradient id="cw-sheen" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stopColor="#ffffff" stopOpacity="0.14" />
+                <linearGradient id={`${id}-sheen`} x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.14" />
                     <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
                 </linearGradient>
             </defs>
@@ -660,7 +666,7 @@ function CarbonWeave({ id, opacity = 0.5 }: { id: string; opacity?: number }) {
 }
 
 /** Angled pinstripes — luxury/heraldic accent. */
-function Pinstripes({ id, color, gap = 22, opacity = 0.35 }: { id: string; color: string; gap?: number; opacity?: number }) {
+export function Pinstripes({ id, color, gap = 22, opacity = 0.35 }: { id: string; color: string; gap?: number; opacity?: number }) {
     return (
         <>
             <defs>
@@ -675,7 +681,7 @@ function Pinstripes({ id, color, gap = 22, opacity = 0.35 }: { id: string; color
 }
 
 /** Concentric pulse rings. */
-function PulseRings({ color, animate, cx = VB.w / 2, cy = VB.h / 2 }: { color: string; animate: boolean; cx?: number; cy?: number }) {
+export function PulseRings({ color, animate, cx = VB.w / 2, cy = VB.h / 2 }: { color: string; animate: boolean; cx?: number; cy?: number }) {
     return (
         <g fill="none" stroke={color}>
             {[0, 1, 2].map((i) => (
@@ -728,7 +734,7 @@ export function Rays({ seed, color, animate, cx = VB.w / 2, cy = VB.h * 0.62 }: 
 }
 
 /** Silhouette ridge line — grounds the sunset scenes. */
-function Ridge({ seed, color, y = 150 }: { seed: string; color: string; y?: number }) {
+export function Ridge({ seed, color, y = 150 }: { seed: string; color: string; y?: number }) {
     const d = useMemo(() => {
         const rng = makeRng(hashSeed(`ridge:${seed}`));
         let path = `M0 ${VB.h} L0 ${y}`;
@@ -767,86 +773,28 @@ function Finish({ id }: { id: string }) {
    ───────────────────────────────────────────────────────────────────────── */
 
 function Scene({ id, detail, animate }: { id: string; detail: Detail; animate: boolean }) {
-    const full = detail === 'full';
-    const u = `${id}-${detail}`; // unique per instance-kind, keeps SVG ids stable
+    const reactId = useId().replace(/:/g, '');
+    const u = `${id}-${detail}-${reactId}`;
 
     switch (id) {
         case 'basic_dark':
-            return (
-                <>
-                    <Sky id={`${u}-sky`} stops={[['#0a0a0c', 0], ['#050506', 0.55], ['#000000', 1]]} />
-                    <StarField seed={u} count={full ? 50 : 25} color="#8b8b96" animate={animate} />
-                    <PulseRings color="#6366f1" animate={animate} cx={VB.w / 2} cy={VB.h * 0.75} />
-                    <g opacity={0.5}>
-                        <ellipse cx={VB.w / 2} cy={VB.h} rx={150} ry={54} fill="#2a2a33" opacity={0.5} />
-                    </g>
-                    <Finish id={u} />
-                </>
-            );
+            return <VoidMonolith a={animate} p={u} />;
 
         case 'neon_pink':
         case 'neon_horizon':
             return <NeonHorizon a={animate} p={u} />;
 
         case 'aurora_borealis':
-            return (
-                <>
-                    <Sky id={`${u}-sky`} stops={[['#04131a', 0], ['#052e2b', 0.45], ['#020617', 1]]} />
-                    <StarField seed={u} count={full ? 90 : 34} animate={animate} />
-                    <Ribbons
-                        seed={u}
-                        colors={['#34d399', '#22d3ee', '#a855f7']}
-                        bands={full ? 4 : 2}
-                        blur={full ? 10 : 6}
-                        opacity={0.75}
-                        animate={animate}
-                    />
-                    <Ridge seed={u} color="#01060b" y={168} />
-                    <Finish id={u} />
-                </>
-            );
+            return <AuroraFjord a={animate} p={u} />;
 
         case 'midnight_gold':
-            return (
-                <>
-                    <Sky id={`${u}-sky`} stops={[['#101013', 0], ['#0a0a0c', 1]]} />
-                    <CarbonWeave id={`${u}-cw`} opacity={full ? 0.85 : 0.6} />
-                    <Pinstripes id={`${u}-ps`} color="#fbbf24" gap={30} opacity={0.3} />
-                    <SheenSweep color="#fef08a" animate={animate} />
-                    <g opacity={0.55}>
-                        <rect y={VB.h * 0.5 - 1} width={VB.w} height={2} fill="#fcd34d" />
-                        <rect y={VB.h * 0.5 - 6} width={VB.w} height={1} fill="#fcd34d" opacity={0.4} />
-                    </g>
-                    <Motes seed={u} color="#fde68a" count={full ? 20 : 10} rise animate={animate} />
-                    <Finish id={u} />
-                </>
-            );
+            return <MidnightGoldVault a={animate} p={u} />;
 
         case 'cherry_blossom':
-            return (
-                <>
-                    <Sky id={`${u}-sky`} stops={[['#fbcfe8', 0], ['#f472b6', 0.34], ['#9d174d', 0.68], ['#2e1065', 1]]} />
-                    {full && <Clouds seed={u} color="#fce7f3" freq={0.011} opacity={0.3} />}
-                    {/* Branch. */}
-                    <g stroke="#3b0764" strokeWidth={2.6} fill="none" opacity={0.75}>
-                        <path d={`M-6 26 Q60 40, 108 20 T210 34`} />
-                        <path d={`M96 24 q10 18, 30 22`} strokeWidth={1.6} />
-                        <path d={`M150 28 q-8 20, -26 26`} strokeWidth={1.4} />
-                    </g>
-                    <Motes seed={u} color="#fda4af" count={full ? 34 : 16} shape="petal" animate={animate} />
-                    <Finish id={u} />
-                </>
-            );
+            return <SakuraSanctuary a={animate} p={u} />;
 
         case 'matrix':
-            return (
-                <>
-                    <Sky id={`${u}-sky`} stops={[['#031a0c', 0], ['#000000', 1]]} />
-                    <Circuitry seed={u} color="#22c55e" opacity={0.3} animate={animate} />
-                    <CodeRain seed={u} color="#22c55e" animate={animate} />
-                    <Finish id={u} />
-                </>
-            );
+            return <MatrixMainframe a={animate} p={u} />;
 
         case 'premium_speed':
         case 'keyforge_blueprint':
@@ -904,4 +852,7 @@ export function BannerArt({
         </svg>
     );
 }
+
+// Reference retained decorative primitives for modular re-use without triggering TS6133
+void [Motes, SheenSweep, CarbonWeave, Pinstripes, PulseRings, Ridge];
 

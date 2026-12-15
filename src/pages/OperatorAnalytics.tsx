@@ -159,7 +159,7 @@ export function OperatorAnalytics({
                                 </span>
                             </div>
                             <p className="text-xs text-white/40 font-mono mt-0.5">
-                                Mode-segmented telemetry · Speed, accuracy, and form progression
+                                Mode-segmented stats · Speed, accuracy, and form progression
                             </p>
                         </div>
                     </div>
@@ -169,7 +169,7 @@ export function OperatorAnalytics({
                     <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10 flex items-center gap-3 text-xs font-mono text-zinc-400">
                         <Lock size={16} className="text-zinc-500 shrink-0" />
                         <span>
-                            Detailed session telemetry and historical test logs are stored locally on each operator&apos;s client for cryptographic privacy. Viewing public profile for <strong className="text-white">{targetUsername}</strong>.
+                            Detailed session stats and historical test logs are stored locally on each operator&apos;s client for privacy. Viewing public profile for <strong className="text-white">{targetUsername}</strong>.
                         </span>
                     </div>
                 )}
@@ -232,7 +232,7 @@ export function OperatorAnalytics({
                 {/* ── Key Figures for Selected Mode ── */}
                 <Panel>
                     <PanelHeading
-                        title="Aggregate Telemetry"
+                        title="Aggregate Stats"
                         meta={`${metrics.totalTests} tests · ${metrics.totalWords.toLocaleString()} words typed`}
                     />
                     <FigureRow cols={4}>

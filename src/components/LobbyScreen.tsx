@@ -87,7 +87,7 @@ export const REACTION_CONFIG: Record<
     bg: 'rgba(56, 189, 248, 0.16)',
     border: 'rgba(56, 189, 248, 0.45)',
     glow: 'rgba(56, 189, 248, 0.35)',
-    tag: 'BOOST PROTOCOL',
+    tag: 'HOT STREAK',
     hint: 'ENGAGE FULL THRUSTERS',
   },
   '[SPEED]': {
@@ -97,8 +97,8 @@ export const REACTION_CONFIG: Record<
     bg: 'rgba(250, 204, 21, 0.16)',
     border: 'rgba(250, 204, 21, 0.45)',
     glow: 'rgba(250, 204, 21, 0.35)',
-    tag: 'HYPER VELOCITY',
-    hint: 'OVERCLOCK SPEED FREQUENCY',
+    tag: 'FAST PACE',
+    hint: 'LOCKED IN FOR SPEED',
   },
   '[ON FIRE]': {
     label: 'ON FIRE',
@@ -147,7 +147,7 @@ export const REACTION_CONFIG: Record<
     bg: 'rgba(168, 85, 247, 0.16)',
     border: 'rgba(168, 85, 247, 0.45)',
     glow: 'rgba(168, 85, 247, 0.35)',
-    tag: 'NEURAL LOCK',
+    tag: 'FLOW STATE',
     hint: 'MAXIMUM FOCUSED FLOW',
   },
   '[CLEAN]': {
@@ -177,11 +177,11 @@ const QUICK_PHRASES = ['GLHF', 'Ready!', "Let's Go!", 'One More', 'Pick Code!', 
 
 const PHRASE_CONFIG: Record<string, { tag: string; hint: string }> = {
   'GLHF': { tag: 'CALLOUT: GLHF', hint: 'GOOD LUCK HAVE FUN' },
-  'Ready!': { tag: 'CALLOUT: READY', hint: 'COMBAT READY STATUS' },
+  'Ready!': { tag: 'CALLOUT: READY', hint: 'SIGNAL READINESS' },
   "Let's Go!": { tag: 'CALLOUT: LETS GO', hint: 'SIGNAL RACE LAUNCH' },
   'One More': { tag: 'CALLOUT: ONE MORE', hint: 'REQUEST IMMEDIATE REMATCH' },
-  'Pick Code!': { tag: 'CALLOUT: CODE', hint: 'RECOMMEND SYNTAX MODE' },
-  'GG': { tag: 'CALLOUT: GG', hint: 'TRANSMIT GOOD GAME' },
+  'Pick Code!': { tag: 'CALLOUT: CODE', hint: 'SUGGEST CODE MODE' },
+  'GG': { tag: 'CALLOUT: GG', hint: 'GOOD GAME' },
 };
 
 const ReactionAnimatedIcon: React.FC<{
@@ -296,7 +296,7 @@ const LobbyScreenImpl: React.FC<LobbyScreenProps> = ({
   onStart,
   onLeave,
   theme,
-  themeTextClass = 'text-cyan-400',
+  themeTextClass = theme?.text || 'text-white',
   isJoining = false,
   error = null,
   countdown = null,
@@ -421,7 +421,7 @@ const LobbyScreenImpl: React.FC<LobbyScreenProps> = ({
   };
 
   return (
-    <div className="w-full max-w-[1600px] mx-auto relative select-none pb-2 animate-in fade-in duration-300 flex flex-col gap-4">
+    <div className="w-full max-w-[1600px] mx-auto relative select-none pb-10 animate-in fade-in duration-300 flex flex-col gap-3.5">
 
       {countdown !== null && (
         <CompeteCountdownOverlay
@@ -454,7 +454,7 @@ const LobbyScreenImpl: React.FC<LobbyScreenProps> = ({
             className="font-mono font-bold tracking-widest text-xs uppercase animate-pulse"
             style={{ color: `rgb(${glow})` }}
           >
-            Establishing quantum telemetry link...
+            Connecting to multiplayer room...
           </p>
         </div>
       )}
@@ -599,7 +599,7 @@ const LobbyScreenImpl: React.FC<LobbyScreenProps> = ({
               >
                 <MessageSquare size={14} />
               </div>
-              <span>NEURAL COMMS HUB</span>
+              <span>ROOM CHAT HUB</span>
             </div>
             <span
               className="px-2.5 py-0.5 rounded-full border font-mono text-[9px] font-black tracking-widest uppercase flex items-center gap-2 transition-colors"
@@ -670,7 +670,7 @@ const LobbyScreenImpl: React.FC<LobbyScreenProps> = ({
                 style={{ color: `rgb(${glow})` }}
               >
                 <Radio size={11} className="animate-pulse" />
-                <span>TELEMETRY LINK SYNCHRONIZED</span>
+                <span>ROOM LINK SYNCHRONIZED</span>
               </div>
               <p className="text-[10px] text-zinc-200 font-medium">
                 Room <span className="text-white font-bold">{code}</span> configured for <span className="text-white font-bold">{lobbyConfig?.mode || 'ADEPT'} ({lobbyConfig?.words || 25} Words)</span>.
@@ -796,7 +796,7 @@ const LobbyScreenImpl: React.FC<LobbyScreenProps> = ({
                   }}
                 />
                 <span className="text-zinc-100 font-bold" style={activeHover?.color ? { color: activeHover.color } : undefined}>
-                  {activeHover ? activeHover.tag : 'TACTICAL FREQ // 142.85 MHz'}
+                  {activeHover ? activeHover.tag : 'ROOM CHAT // LIVE'}
                 </span>
               </div>
               <span className="text-zinc-300 font-bold uppercase text-[8.5px] tracking-widest shrink-0 ml-2">
@@ -817,7 +817,7 @@ const LobbyScreenImpl: React.FC<LobbyScreenProps> = ({
                       setActiveHover({
                         label: item.label,
                         tag: REACTION_CONFIG[item.text]?.tag || item.label,
-                        hint: REACTION_CONFIG[item.text]?.hint || 'MACRO TRANSMIT',
+                        hint: REACTION_CONFIG[item.text]?.hint || 'SEND REACTION',
                         color: item.color,
                       })
                     }
@@ -850,7 +850,7 @@ const LobbyScreenImpl: React.FC<LobbyScreenProps> = ({
                       setActiveHover({
                         label: phrase,
                         tag: PHRASE_CONFIG[phrase]?.tag || phrase,
-                        hint: PHRASE_CONFIG[phrase]?.hint || 'DIRECT TRANSMIT',
+                        hint: PHRASE_CONFIG[phrase]?.hint || 'SEND MESSAGE',
                         color: `rgb(${glow})`,
                       })
                     }
@@ -1000,7 +1000,7 @@ const LobbyScreenImpl: React.FC<LobbyScreenProps> = ({
                         )}
                         {isSupporter && (
                           <span 
-                            className="absolute -bottom-1 -right-1.5 px-1 py-0.2 rounded-full bg-amber-400 text-slate-950 text-[8px] font-mono font-black shadow-md flex items-center gap-0.5 border border-amber-200" 
+                            className="absolute -bottom-1 -right-1.5 px-1 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[8px] font-mono font-black shadow-md flex items-center gap-0.5 border border-amber-200" 
                             title={`Verified Supporter: ${badge?.name || 'Patron'}`}
                           >
                             <Sparkles size={8} strokeWidth={3} />
@@ -1014,7 +1014,7 @@ const LobbyScreenImpl: React.FC<LobbyScreenProps> = ({
                           <span className="truncate max-w-[110px]">{p.name}</span>
                           {isMe && (
                             <span
-                              className="text-[8px] font-mono font-black border rounded px-1 py-0.2"
+                              className="text-[8px] font-mono font-black border rounded px-1 py-0.5"
                               style={{
                                 backgroundColor: isSupporter ? 'rgba(245,158,11,0.25)' : (theme ? `rgba(${theme.glowPrimary}, 0.25)` : 'rgba(6,182,212,0.25)'),
                                 borderColor: isSupporter ? 'rgba(245,158,11,0.5)' : (theme ? `rgba(${theme.glowPrimary}, 0.5)` : 'rgba(6,182,212,0.5)'),
@@ -1293,8 +1293,10 @@ const LobbyScreenImpl: React.FC<LobbyScreenProps> = ({
               {effectiveIsHost ? (
                 players.length >= 2 ? (
                   <button
+                    type="button"
+                    disabled={countdown !== null}
                     onClick={onStart}
-                    className="w-full font-mono text-sm uppercase tracking-[0.25em] py-3.5 rounded-2xl transition-all duration-300 flex items-center justify-center gap-3 font-black cursor-pointer shadow-2xl hover:scale-[1.015] active:scale-[0.98]"
+                    className="w-full font-mono text-sm uppercase tracking-[0.25em] py-3.5 rounded-2xl transition-all duration-300 flex items-center justify-center gap-3 font-black cursor-pointer shadow-2xl hover:scale-[1.015] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
                     style={allReady ? {
                       backgroundColor: theme ? `rgb(${theme.glowPrimary})` : '#ffffff',
                       boxShadow: theme ? `0 0 35px rgba(${theme.glowPrimary}, 0.55)` : '0 0 35px rgba(255,255,255,0.4)',
@@ -1309,16 +1311,20 @@ const LobbyScreenImpl: React.FC<LobbyScreenProps> = ({
                   >
                     <Play size={18} className="fill-current" />
                     <span>
-                      {allReady
-                        ? `START RACE (${players.length}/${players.length} READY)`
-                        : `START ANYWAY (${readyGuests + 1}/${players.length} READY)`}
+                      {countdown !== null
+                        ? `STARTING IN ${countdown}...`
+                        : allReady
+                          ? `START RACE (${players.length}/${players.length} READY)`
+                          : `START ANYWAY (${readyGuests + 1}/${players.length} READY)`}
                     </span>
                   </button>
                 ) : (
                   /* Solo host — allow practice / solo start while waiting. High-contrast solid white button */
                   <button
+                    type="button"
+                    disabled={countdown !== null}
                     onClick={onStart}
-                    className="w-full font-mono text-sm uppercase tracking-[0.25em] py-3.5 rounded-2xl transition-all duration-300 flex items-center justify-center gap-3 font-black cursor-pointer shadow-2xl hover:scale-[1.015] active:scale-[0.98] bg-white text-zinc-950 hover:bg-zinc-100"
+                    className="w-full font-mono text-sm uppercase tracking-[0.25em] py-3.5 rounded-2xl transition-all duration-300 flex items-center justify-center gap-3 font-black cursor-pointer shadow-2xl hover:scale-[1.015] active:scale-[0.98] bg-white text-zinc-950 hover:bg-zinc-100 disabled:opacity-60 disabled:cursor-not-allowed"
                     style={{
                       backgroundColor: '#ffffff',
                       border: '1px solid rgba(255, 255, 255, 0.9)',
@@ -1328,7 +1334,9 @@ const LobbyScreenImpl: React.FC<LobbyScreenProps> = ({
                     title="Start a solo practice race — others can still join the room"
                   >
                     <Play size={18} className="fill-current text-zinc-950" />
-                    <span className="text-zinc-950 font-black">SOLO START (1/{roomSize} CONNECTED)</span>
+                    <span className="text-zinc-950 font-black">
+                      {countdown !== null ? `STARTING IN ${countdown}...` : `SOLO START (1/${roomSize} CONNECTED)`}
+                    </span>
                   </button>
                 )
               ) : (

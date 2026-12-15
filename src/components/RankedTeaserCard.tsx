@@ -10,11 +10,13 @@ interface RankedTeaserCardProps {
 }
 
 const TIERS = [
-    { name: 'Bronze', elo: '800+', color: 'text-amber-600 border-amber-600/30 bg-amber-600/10' },
+    { name: 'Bronze', elo: '0+', color: 'text-amber-500 border-amber-600/30 bg-amber-600/10' },
     { name: 'Silver', elo: '1100+', color: 'text-slate-300 border-slate-300/30 bg-slate-300/10' },
     { name: 'Gold', elo: '1300+', color: 'text-amber-300 border-amber-300/30 bg-amber-300/10' },
-    { name: 'Diamond', elo: '1500+', color: 'text-cyan-300 border-cyan-300/30 bg-cyan-300/10' },
-    { name: 'Master', elo: '1800+', color: 'text-purple-300 border-purple-300/30 bg-purple-300/10' },
+    { name: 'Platinum', elo: '1500+', color: 'text-emerald-300 border-emerald-400/30 bg-emerald-400/10' },
+    { name: 'Diamond', elo: '1700+', color: 'text-sky-300 border-sky-300/30 bg-sky-300/10' },
+    { name: 'Master', elo: '1900+', color: 'text-fuchsia-300 border-fuchsia-300/30 bg-fuchsia-300/10' },
+    { name: 'GM', elo: '2100+', color: 'text-rose-300 border-rose-400/30 bg-rose-400/10' },
 ];
 
 /**
@@ -89,7 +91,7 @@ export const RankedTeaserCard: React.FC<RankedTeaserCardProps> = ({ theme, onSig
                     </div>
                     <div className="flex flex-col min-w-0">
                         <span className="font-mono text-[10px] font-bold text-zinc-200">Verified Rating & History</span>
-                        <span className="font-mono text-[9px] text-zinc-400 truncate">Permanent win/loss record, transfer telemetry & ranking</span>
+                        <span className="font-mono text-[9px] text-zinc-400 truncate">Permanent win/loss record, match stats & ranking</span>
                     </div>
                 </div>
             </div>
@@ -100,11 +102,11 @@ export const RankedTeaserCard: React.FC<RankedTeaserCardProps> = ({ theme, onSig
                     <span>TIER LADDER</span>
                     <span>1000 STARTING ELO</span>
                 </div>
-                <div className="grid grid-cols-5 gap-1">
+                <div className="flex flex-wrap gap-1.5">
                     {TIERS.map((tier) => (
                         <div
                             key={tier.name}
-                            className={`flex flex-col items-center py-1 px-0.5 rounded-lg border text-center ${tier.color}`}
+                            className={`flex-1 min-w-[60px] flex flex-col items-center py-1 px-1 rounded-lg border text-center ${tier.color}`}
                         >
                             <span className="font-mono text-[9px] font-black uppercase tracking-wider">{tier.name}</span>
                             <span className="font-mono text-[8px] opacity-75">{tier.elo}</span>
@@ -133,7 +135,7 @@ export const RankedTeaserCard: React.FC<RankedTeaserCardProps> = ({ theme, onSig
                     <ArrowRight size={11} className="group-hover:translate-x-1 transition-transform opacity-70" aria-hidden="true" />
                 </motion.button>
                 <span className="text-center font-mono text-[9px] text-zinc-500">
-                    Casual rooms are open to everyone · Ranked duels require cloud pilot auth
+                    Casual rooms are open to everyone · Ranked duels require sign-in
                 </span>
             </div>
         </motion.section>

@@ -114,7 +114,7 @@ export interface RaceFinishPayload {
 }
 
 interface UseRaceOptions {
-  onStart: (text: string, startAt: number) => void;
+  onStart: (text: string, startAt: number, config?: RaceConfig) => void;
 }
 
 export interface ChatMessage {
@@ -139,6 +139,35 @@ export const compareRacers = (a: RacerState, b: RacerState): number => {
   const mb = b.finishMs ?? Infinity;
   if (ma !== mb) return ma - mb;
   return a.id.localeCompare(b.id);
+};
+
+/**
+ * When a player reconnects before their previous presence session times out,
+ * keep the fresher record so stale pre-reconnect frames cannot blank finish data.
+ */
+export const pickFresherRacer = (prev: RacerState, next: RacerState): RacerState => {
+  const preferNext =
+    (!!next.finished && !prev.finished) ||
+    (!!next.finished === !!prev.finished &&
+      ((next.joinedAt ?? 0) > (prev.joinedAt ?? 0) ||
+        ((next.joinedAt ?? 0) === (prev.joinedAt ?? 0) &&
+          (next.progress ?? 0) >= (prev.progress ?? 0))));
+  return preferNext ? { ...next } : prev;
+};
+
+/**
+ * Picks the highest-threat unfinished opponent in multiplayer rooms so Cyber
+ * Sabotage targets the current leader rather than whoever happened to join first.
+ */
+export const selectSabotageTarget = (players: RacerState[], selfId: string | null): RacerState | undefined => {
+  const opponents = players.filter(p => p.id !== selfId);
+  if (opponents.length <= 1) return opponents[0];
+  return [...opponents].sort((a, b) => {
+    if (!!a.finished !== !!b.finished) return a.finished ? 1 : -1;
+    const progDiff = (b.progress ?? 0) - (a.progress ?? 0);
+    if (progDiff !== 0) return progDiff;
+    return (b.wpm ?? 0) - (a.wpm ?? 0);
+  })[0];
 };
 
 /** Extra per-player payloads that are too large for a presence frame. */
@@ -190,6 +219,8 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
   const [sabotageStats, setSabotageStats] = useState<SabotageStats>(INITIAL_SABOTAGE_STATS);
   const [isRanked, setIsRanked] = useState(false);
   const isRankedRef = useRef(false);
+  const hexEnergyRef = useRef(hexEnergy);
+  const sabotageStatsRef = useRef(sabotageStats);
 
   /** SECURITY: Per-sender hex rate tracking to prevent sabotage spam */
   const hexRateRef = useRef<Map<string, number[]>>(new Map());
@@ -198,7 +229,15 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
   const onStartRef = useRef(onStart);
   const selfStateRef = useRef<Partial<RacerState> & { roomState?: 'lobby' | 'racing'; config?: RaceConfig; roomSize?: number; isRanked?: boolean }>({});
   const presencePlayersRef = useRef<RacerState[]>([]);
-  const sessionIdRef = useRef<string>(Math.random().toString(36).substring(2, 9));
+  const sessionIdRef = useRef<string>('');
+
+  const resetSabotageState = useCallback(() => {
+    hexRateRef.current.clear();
+    setHexEnergy(0);
+    setActiveHexes([]);
+    setSabotageStats(INITIAL_SABOTAGE_STATS);
+    delete selfStateRef.current.sabotageStats;
+  }, []);
   const lastProgressBroadcastRef = useRef<number>(0);
   const progressBroadcastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const connectionRef = useRef<RaceConnection>('offline');
@@ -243,6 +282,8 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
   useEffect(() => { codeRef.current = code; }, [code]);
   useEffect(() => { presencePlayersRef.current = presencePlayers; }, [presencePlayers]);
   useEffect(() => { connectionRef.current = connection; }, [connection]);
+  useEffect(() => { hexEnergyRef.current = hexEnergy; }, [hexEnergy]);
+  useEffect(() => { sabotageStatsRef.current = sabotageStats; }, [sabotageStats]);
 
   useEffect(() => {
     if (activeHexes.length === 0) return;
@@ -435,18 +476,18 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
           joinTimeoutRef.current = null;
         }
 
-        const mapped: RacerState[] = [];
+        const byId = new Map<string, RacerState>();
         for (const key in state) {
           const presences = state[key] as unknown[];
           for (const p of presences) {
             if (p && typeof p === 'object' && (p as RacerState).id) {
               const racer = p as RacerState;
-              if (!mapped.some(m => m.id === racer.id)) {
-                mapped.push({ ...racer });
-              }
+              const prev = byId.get(racer.id);
+              byId.set(racer.id, prev ? pickFresherRacer(prev, racer) : { ...racer });
             }
           }
         }
+        const mapped: RacerState[] = [...byId.values()];
 
         // Stable ordering: presenceState() is an unordered object, so without
         // this the podium slots and the host crown jump between players on
@@ -500,8 +541,16 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
             hostId = sorted[0]?.id ?? myId;
           }
         }
+        const prevHostId = hostIdRef.current;
         hostIdRef.current = hostId;
         const amHost = hostId === myId;
+        if (prevHostId && prevHostId !== hostId) {
+          channel.send({
+            type: 'broadcast',
+            event: 'ping',
+            payload: { from: myId, at: Date.now() },
+          });
+        }
 
         mapped.forEach(p => { p.isHost = p.id === hostId; });
 
@@ -609,14 +658,18 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
           countdownWatchdogRef.current = null;
         }
         const { text, startTime, matchKey } = payload;
+        if (countdownIntervalRef.current) {
+          clearInterval(countdownIntervalRef.current);
+          countdownIntervalRef.current = null;
+        }
         setStatus('racing');
         statusRef.current = 'racing';
         setCountdown(null);
         setLiveProgressMap({});
-        if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
         if (matchKey) setRaceId(matchKey);
         clearDetails();
         announcedFinishersRef.current.clear();
+        resetSabotageState();
 
         selfStateRef.current = {
           ...selfStateRef.current,
@@ -635,9 +688,14 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
         // `startTime` is the host's wall clock. Ours can be seconds off, which
         // quietly handed one racer a head start, so translate it with the
         // measured offset instead of scheduling against our own clock.
-        onStartRef.current(text, startTime - clockOffsetRef.current);
+        onStartRef.current(text, startTime - clockOffsetRef.current, lobbyConfigRef.current);
       })
       .on('broadcast', { event: 'countdown' }, ({ payload }) => {
+        if (statusRef.current === 'racing' && !selfStateRef.current.finished) return;
+        if (payload?.from && hostIdRef.current && payload.from !== hostIdRef.current) {
+          const sender = presencePlayersRef.current.find(p => p.id === payload.from);
+          if (!sender?.isHost && !sender?.isCreator) return;
+        }
         setCountdown(payload.seconds);
         if (countdownWatchdogRef.current) clearTimeout(countdownWatchdogRef.current);
         countdownWatchdogRef.current = setTimeout(() => {
@@ -651,17 +709,24 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
           clearTimeout(countdownWatchdogRef.current);
           countdownWatchdogRef.current = null;
         }
+        if (countdownIntervalRef.current) {
+          clearInterval(countdownIntervalRef.current);
+          countdownIntervalRef.current = null;
+        }
         setStatus('lobby');
         statusRef.current = 'lobby';
         setCountdown(null);
         setLiveProgressMap({});
         clearDetails();
         announcedFinishersRef.current.clear();
+        resetSabotageState();
         selfStateRef.current = {
           ...selfStateRef.current,
           finished: false,
           progress: 0,
           wpm: 0,
+          accuracy: 100,
+          keystrokes: 0,
           finishWpm: undefined,
           finishAcc: undefined,
           finishMs: undefined,
@@ -736,9 +801,13 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
       })
       .on('broadcast', { event: 'chat_message' }, ({ payload }) => {
         if (!payload || typeof payload !== 'object') return;
-        const msgText = typeof payload.text === 'string' ? payload.text.slice(0, 200) : '';
+        const msgText = typeof payload.text === 'string' ? payload.text.trim().slice(0, 200) : '';
+        if (!msgText) return;
+        const msgSender = typeof payload.sender === 'string' && payload.sender.trim()
+          ? payload.sender.trim().slice(0, 40)
+          : 'Typist';
         const msgId = typeof payload.id === 'string' ? payload.id : String(Date.now());
-        const cleanMsg = { ...payload, id: msgId, text: msgText };
+        const cleanMsg = { ...payload, id: msgId, sender: msgSender, text: msgText };
         setChatMessages(prev => {
           if (prev.some(m => m.id === cleanMsg.id)) return prev;
           return [...prev, cleanMsg].slice(-100);
@@ -747,9 +816,10 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
       .on('broadcast', { event: 'sabotage_hex' }, ({ payload }) => {
         const myId = myIdRef.current;
         if (!payload || !myId || payload.fromId === myId) return;
+        if (lobbyConfigRef.current.sabotageEnabled === false || statusRef.current !== 'racing') return;
         if (payload.targetId && payload.targetId !== myId && payload.targetId !== 'all') return;
 
-        // SECURITY: Per-sender rate limit â€” max 3 hexes per 10 seconds
+        // SECURITY: Per-sender rate limit — max 3 hexes per 10 seconds
         const now = Date.now();
         const senderHistory = (hexRateRef.current.get(payload.fromId) || []).filter(t => now - t < 10000);
         if (senderHistory.length >= 3) return; // silently drop excessive hexes
@@ -828,6 +898,7 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
         if (channelRef.current !== channel) return;
         if (subStatus === 'SUBSCRIBED') {
           reconnectAttemptRef.current = 0;
+          connectionRef.current = 'live';
           setConnection('live');
           await channel.track(selfStateRef.current);
           lastTrackRef.current = Date.now();
@@ -852,7 +923,7 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
         fail(timeoutMsg);
       }, JOIN_TIMEOUT_MS);
     }
-  }, [teardown, queueTrack, clearDetails]);
+  }, [teardown, queueTrack, clearDetails, resetSabotageState]);
 
   useEffect(() => { openChannelRef.current = openChannel; }, [openChannel]);
 
@@ -871,6 +942,9 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
     clearDetails();
     setChatMessages([]);
 
+    if (!sessionIdRef.current) {
+      sessionIdRef.current = Math.random().toString(36).substring(2, 9);
+    }
     const myId = playerInit.userId || `guest-${Math.random().toString(36).substring(2, 9)}`;
     setSelfId(myId);
     myIdRef.current = myId;
@@ -937,16 +1011,15 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
   // tweak rebuilt this function Ã¢â‚¬â€  and with it the whole object returned below.
   const startRace = useCallback((textOverride?: string) => {
     if (!channelRef.current || !isHostRef.current) return;
+    if (countdownIntervalRef.current !== null || statusRef.current !== 'lobby') return;
 
     let secs = 5;
     setCountdown(secs);
     channelRef.current.send({
       type: 'broadcast',
       event: 'countdown',
-      payload: { seconds: secs }
+      payload: { seconds: secs, from: myIdRef.current }
     });
-
-    if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
 
     countdownIntervalRef.current = setInterval(() => {
       secs--;
@@ -955,13 +1028,13 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
         channelRef.current?.send({
           type: 'broadcast',
           event: 'countdown',
-          payload: { seconds: secs }
+          payload: { seconds: secs, from: myIdRef.current }
         });
       } else {
         clearInterval(countdownIntervalRef.current!);
         countdownIntervalRef.current = null;
         const cfg = lobbyConfigRef.current;
-        const text = textOverride || generateText(cfg.mode, cfg.words, '');
+        const text = textOverride || generateText(cfg.mode, cfg.words, '', false, { codeLanguage: cfg.language });
         const startTime = Date.now() + 1500;
         const matchKey = `${codeRef.current}:${startTime}`;
 
@@ -977,6 +1050,8 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
         setLiveProgressMap({});
         setRaceId(matchKey);
         clearDetails();
+        announcedFinishersRef.current.clear();
+        resetSabotageState();
         selfStateRef.current = {
           ...selfStateRef.current,
           progress: 0,
@@ -991,10 +1066,10 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
           roomState: 'racing',
         };
         queueTrack(true);
-        onStartRef.current(text, startTime);
+        onStartRef.current(text, startTime, cfg);
       }
     }, 1000);
-  }, [queueTrack, clearDetails]);
+  }, [queueTrack, clearDetails, resetSabotageState]);
 
   const sendProgress = useCallback((progress: number, wpm: number, keystrokes = 0, accuracy = 100) => {
     if (!channelRef.current || selfStateRef.current.finished) return;
@@ -1083,7 +1158,7 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
       heatmapData: payload.heatmap,
       timeline: payload.timeline,
       errorTimes: payload.errorTimes,
-      sabotageStats: payload.sabotageStats || sabotageStats,
+      sabotageStats: payload.sabotageStats || sabotageStatsRef.current,
     };
     if (myId) setDetails(prev => ({ ...prev, [myId]: detail }));
     myDetailRef.current = detail;
@@ -1092,7 +1167,7 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
       event: 'finish_details',
       payload: { id: myId, ...detail },
     });
-  }, [queueTrack, sabotageStats]);
+  }, [queueTrack]);
 
   /**
    * Ask a specific racer to re-broadcast their finish payload.
@@ -1149,20 +1224,27 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
 
   const returnToLobby = useCallback(() => {
     if (!channelRef.current) return;
+    if (countdownIntervalRef.current) {
+      clearInterval(countdownIntervalRef.current);
+      countdownIntervalRef.current = null;
+    }
+    setCountdown(null);
     if (isHostRef.current) {
       channelRef.current.send({ type: 'broadcast', event: 'rematch' });
     }
     setStatus('lobby');
     statusRef.current = 'lobby';
-    setCountdown(null);
     setLiveProgressMap({});
     clearDetails();
     announcedFinishersRef.current.clear();
+    resetSabotageState();
     selfStateRef.current = {
       ...selfStateRef.current,
       finished: false,
       progress: 0,
       wpm: 0,
+      accuracy: 100,
+      keystrokes: 0,
       finishWpm: undefined,
       finishAcc: undefined,
       finishMs: undefined,
@@ -1173,7 +1255,7 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
       ...(isHostRef.current ? { roomState: 'lobby' as const } : {}),
     };
     queueTrack(true);
-  }, [queueTrack, clearDetails]);
+  }, [queueTrack, clearDetails, resetSabotageState]);
 
   const sendChatMessage = useCallback((text: string, senderName: string) => {
     const myId = myIdRef.current;
@@ -1206,7 +1288,7 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
 
   const castHex = useCallback((hexType: HexType) => {
     const ability = HEX_ABILITIES[hexType];
-    if (!ability || hexEnergy < ability.cost) return false;
+    if (!ability || hexEnergyRef.current < ability.cost) return false;
 
     // Deduct energy
     setHexEnergy(e => Math.max(0, Math.round((e - ability.cost) * 10) / 10));
@@ -1234,9 +1316,8 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
       return true;
     }
 
-    // Target first opponent in room (in 1v1, exact rival)
-    const opponents = presencePlayers.filter(p => p.id !== myIdRef.current);
-    const target = opponents[0];
+    if (lobbyConfigRef.current.sabotageEnabled === false) return false;
+    const target = selectSabotageTarget(presencePlayersRef.current, myIdRef.current);
 
     if (channelRef.current) {
       channelRef.current.send({
@@ -1254,11 +1335,31 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
       });
     }
     return true;
-  }, [hexEnergy, presencePlayers]);
+  }, []);
 
   const updateTitle = useCallback((newTitle: string) => {
     selfStateRef.current.title = newTitle;
     if (channelRef.current) {
+      queueTrack(true);
+    }
+  }, [queueTrack]);
+
+  const syncIdentity = useCallback(({ name, elo, title }: { name?: string; elo?: number; title?: string }) => {
+    let changed = false;
+    if (name && name !== myNameRef.current) {
+      myNameRef.current = name;
+      selfStateRef.current.name = name;
+      changed = true;
+    }
+    if (typeof elo === 'number' && Number.isFinite(elo) && selfStateRef.current.elo !== elo) {
+      selfStateRef.current.elo = elo;
+      changed = true;
+    }
+    if (title !== undefined && selfStateRef.current.title !== title) {
+      selfStateRef.current.title = title;
+      changed = true;
+    }
+    if (changed && channelRef.current && statusRef.current === 'lobby') {
       queueTrack(true);
     }
   }, [queueTrack]);
@@ -1338,10 +1439,11 @@ export const useRace = ({ onStart }: UseRaceOptions) => {
     chargeHexEnergy,
     castHex,
     updateTitle,
+    syncIdentity,
   }), [
     setRoomSize, createRoom, joinRoom, startRace, sendProgress, sendFinish,
     requestDetails, setReady, returnToLobby, sendChatMessage, leave, updateLobbyConfig,
-    updateRoomSize, chargeHexEnergy, castHex, updateTitle,
+    updateRoomSize, chargeHexEnergy, castHex, updateTitle, syncIdentity,
   ]);
 
   return useMemo(() => ({

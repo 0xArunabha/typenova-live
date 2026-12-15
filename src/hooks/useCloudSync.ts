@@ -6,6 +6,7 @@ import {
   type ProgressSnapshot, type HeatKey,
 } from '@/lib/progress';
 import { emitSyncEvent, PROGRESS_HYDRATED } from '@/lib/syncEvents';
+import { appStorage, StorageKeys } from '@/lib/storage';
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'needs-username';
 
@@ -65,6 +66,10 @@ export function useCloudSync({ session, hydrateRPG, onHydrated }: Params) {
   useEffect(() => { onHydratedRef.current = onHydrated; });
   const hydrateRPGRef = useRef(hydrateRPG);
   useEffect(() => { hydrateRPGRef.current = hydrateRPG; }, [hydrateRPG]);
+  const sessionRef = useRef(session);
+  useEffect(() => { sessionRef.current = session; }, [session]);
+  const usernameRef = useRef(username);
+  useEffect(() => { usernameRef.current = username; }, [username]);
   const isPushing = useRef(false);
   const pendingPushRef = useRef(false);
   const pendingExtraDataRef = useRef<PublicProfileSyncData | undefined>(undefined);
@@ -224,8 +229,9 @@ export function useCloudSync({ session, hydrateRPG, onHydrated }: Params) {
       // own unique constraint, so a name held by a *different* row still fails
       // — logged and dropped, since the name is already claimed in `profiles`
       // by the time we get here.
+      const chosenAvatar = appStorage.getString(StorageKeys.AVATAR_ID, 'default') || 'default';
       fireAndForget(
-        sb.from('public_profiles').upsert({ id: uid, username: name }, { onConflict: 'id' }),
+        sb.from('public_profiles').upsert({ id: uid, username: name, avatar_id: chosenAvatar }, { onConflict: 'id' }),
         'public profile seed',
       );
     } catch (err) {
@@ -241,11 +247,14 @@ export function useCloudSync({ session, hydrateRPG, onHydrated }: Params) {
   /** Debounced push of the current local snapshot to the cloud. */
   const pushProgress = useCallback((extraData?: PublicProfileSyncData) => {
     const sb = supabase;
-    if (!sb || !session) return;
-    const uid = session.user.id;
+    const curSession = sessionRef.current;
+    if (!sb || !curSession) return;
+    const uid = curSession.user.id;
     if (pushTimer.current) clearTimeout(pushTimer.current);
     pushTimer.current = setTimeout(async () => {
-      if (!session || syncedForUser.current !== uid) return;
+      const activeSession = sessionRef.current;
+      const activeUsername = usernameRef.current;
+      if (!activeSession || activeSession.user.id !== uid || syncedForUser.current !== uid) return;
       if (isPushing.current) {
         pendingPushRef.current = true;
         if (extraData) pendingExtraDataRef.current = extraData;
@@ -259,7 +268,7 @@ export function useCloudSync({ session, hydrateRPG, onHydrated }: Params) {
           .eq('id', uid)
           .maybeSingle();
 
-        if (!session || syncedForUser.current !== uid) return;
+        if (!sessionRef.current || syncedForUser.current !== uid) return;
 
         const freshLocal = readLocalProgress();
         const merged = remoteRow?.data ? mergeProgress(freshLocal, remoteRow.data as ProgressSnapshot) : freshLocal;
@@ -275,38 +284,38 @@ export function useCloudSync({ session, hydrateRPG, onHydrated }: Params) {
         await sb.from('profiles')
           .update({ data: merged, updated_at: new Date().toISOString() })
           .eq('id', uid);
+
+        if (extraData && activeUsername && sessionRef.current && syncedForUser.current === uid) {
+          fireAndForget(
+            sb.from('public_profiles')
+              .upsert({
+                id: uid,
+                username: activeUsername,
+                level: extraData.level || 1,
+                xp: extraData.xp || 0,
+                equipped_title: extraData.equippedTitle || 'novice',
+                unlocked_badges: extraData.unlockedBadges || ['novice'],
+                max_wpm: extraData.maxWpm || 0,
+                avg_acc: extraData.avgAcc || 0,
+                tests_completed: extraData.testsCompleted || 0,
+                updated_at: new Date().toISOString(),
+              }, { onConflict: 'id' }),
+            'public profile push',
+          );
+        }
       } catch (err) {
         console.warn('[cloudSync] pushProgress failed:', err);
       } finally {
         isPushing.current = false;
-        if (pendingPushRef.current && session && syncedForUser.current === uid) {
+        if (pendingPushRef.current && sessionRef.current && syncedForUser.current === uid) {
           pendingPushRef.current = false;
           const nextExtra = pendingExtraDataRef.current;
           pendingExtraDataRef.current = undefined;
           pushProgress(nextExtra);
         }
       }
-
-      if (extraData && username && session && syncedForUser.current === uid) {
-        fireAndForget(
-          sb.from('public_profiles')
-            .upsert({
-              id: uid,
-              username,
-              level: extraData.level || 1,
-              xp: extraData.xp || 0,
-              equipped_title: extraData.equippedTitle || 'novice',
-              unlocked_badges: extraData.unlockedBadges || ['novice'],
-              max_wpm: extraData.maxWpm || 0,
-              avg_acc: extraData.avgAcc || 0,
-              tests_completed: extraData.testsCompleted || 0,
-              updated_at: new Date().toISOString(),
-            }, { onConflict: 'id' }),
-          'public profile push',
-        );
-      }
     }, PUSH_DEBOUNCE_MS);
-  }, [session, username]);
+  }, []);
 
   return useMemo(() => ({
     username: session ? username : null,

@@ -59,52 +59,58 @@ export const useRankedHistory = ({
 
         setLoading(true);
 
-        const { data, error } = await supabase
-            .from('ranked_matches')
-            .select('id, winner_id, loser_id, winner_wpm, loser_wpm, elo_transfer, created_at')
-            .or(`winner_id.eq.${userId},loser_id.eq.${userId}`)
-            .order('created_at', { ascending: false })
-            .limit(limit);
+        try {
+            const { data, error } = await supabase
+                .from('ranked_matches')
+                .select('id, winner_id, loser_id, winner_wpm, loser_wpm, elo_transfer, created_at')
+                .or(`winner_id.eq.${userId},loser_id.eq.${userId}`)
+                .order('created_at', { ascending: false })
+                .limit(limit);
 
-        if (signal?.cancelled) return;
+            if (signal?.cancelled) return;
 
-        if (error || !data) {
-            // Best-effort, exactly like the daily board: an unapplied migration
-            // shouldn't break the compete screen.
-            setLoading(false);
+            if (error || !data) {
+                // Best-effort, exactly like the daily board: an unapplied migration
+                // shouldn't break the compete screen.
+                setUnavailable(true);
+                setMatches([]);
+                return;
+            }
+            setUnavailable(false);
+
+            // ranked_matches references auth.users, while profiles is self-read only
+            // under RLS. public_profiles is readable by all clients for opponent names.
+            const opponentIds = [...new Set(data.map(r => (r.winner_id === userId ? r.loser_id : r.winner_id)))];
+            const names = new Map<string, string>();
+            if (opponentIds.length > 0) {
+                const { data: profiles } = await supabase
+                    .from('public_profiles')
+                    .select('id, username')
+                    .in('id', opponentIds);
+                for (const p of profiles ?? []) names.set(p.id, p.username);
+            }
+            if (signal?.cancelled) return;
+
+            setMatches(data.map(r => {
+                const won = r.winner_id === userId;
+                const opponentId = won ? r.loser_id : r.winner_id;
+                return {
+                    id: r.id,
+                    won,
+                    opponentName: names.get(opponentId) || 'Unknown typist',
+                    myWpm: won ? r.winner_wpm : r.loser_wpm,
+                    opponentWpm: won ? r.loser_wpm : r.winner_wpm,
+                    eloTransfer: r.elo_transfer,
+                    createdAt: r.created_at,
+                };
+            }));
+        } catch {
+            if (signal?.cancelled) return;
             setUnavailable(true);
             setMatches([]);
-            return;
+        } finally {
+            setLoading(false);
         }
-        setUnavailable(false);
-
-        // ranked_matches references auth.users, not profiles, so names can't be
-        // embedded in the query above — they're resolved in a second read.
-        const opponentIds = [...new Set(data.map(r => (r.winner_id === userId ? r.loser_id : r.winner_id)))];
-        const names = new Map<string, string>();
-        if (opponentIds.length > 0) {
-            const { data: profiles } = await supabase
-                .from('profiles')
-                .select('id, username')
-                .in('id', opponentIds);
-            for (const p of profiles ?? []) names.set(p.id, p.username);
-        }
-        if (signal?.cancelled) return;
-
-        setMatches(data.map(r => {
-            const won = r.winner_id === userId;
-            const opponentId = won ? r.loser_id : r.winner_id;
-            return {
-                id: r.id,
-                won,
-                opponentName: names.get(opponentId) || 'Unknown typist',
-                myWpm: won ? r.winner_wpm : r.loser_wpm,
-                opponentWpm: won ? r.loser_wpm : r.winner_wpm,
-                eloTransfer: r.elo_transfer,
-                createdAt: r.created_at,
-            };
-        }));
-        setLoading(false);
     }, [supabase, userId, limit]);
 
     useEffect(() => {

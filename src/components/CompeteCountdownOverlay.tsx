@@ -1,4 +1,5 @@
 import { memo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { RacerState, RaceConfig } from '@/hooks/useRace';
 import type { Theme } from '@/data/constants';
@@ -14,8 +15,8 @@ interface CompeteCountdownOverlayProps {
 }
 
 const COUNTDOWN_STATUS_MESSAGES: Record<number, { title: string; subtitle: string }> = {
-  5: { title: 'GRID INITIALIZATION', subtitle: 'Establishing telemetry links with all pilots' },
-  4: { title: 'SYSTEMS CALIBRATION', subtitle: 'Synchronizing passage seed and input channels' },
+  5: { title: 'GRID INITIALIZATION', subtitle: 'Establishing live sync links with all racers' },
+  4: { title: 'PASSAGE & INPUT SYNC', subtitle: 'Synchronizing passage seed and input channels' },
   3: { title: 'COMBAT HEXES ARMED', subtitle: 'Cyber sabotage and energy matrices ready' },
   2: { title: 'CARETS SYNCHRONIZED', subtitle: 'Hands on home row — maximum focus' },
   1: { title: 'LAUNCH IMMINENT', subtitle: 'All systems green — engage on launch!' },
@@ -70,15 +71,17 @@ export const CompeteCountdownOverlay = memo(function CompeteCountdownOverlay({
     playCountdownTone(countdown);
   }, [countdown]);
 
-  const currentStatus = COUNTDOWN_STATUS_MESSAGES[countdown] || {
-    title: 'RACE ENGAGED',
-    subtitle: 'Type to accelerate',
-  };
+  const currentStatus = (countdown === 3 && lobbyConfig?.sabotageEnabled === false)
+    ? { title: 'PURE RACE MODE', subtitle: 'Sabotage disabled — pure speed and accuracy' }
+    : (COUNTDOWN_STATUS_MESSAGES[countdown] || {
+        title: 'RACE ENGAGED',
+        subtitle: 'Type to accelerate',
+      });
 
-  return (
+  const content = (
     <div className="fixed inset-0 z-[1000] w-screen h-screen flex flex-col items-center justify-between py-8 sm:py-12 px-4 sm:px-8 select-none pointer-events-auto overflow-hidden">
-      {/* ── Layer 1: Deep Frosted Liquid Glass & Sci-Fi Carbon Vignette ── */}
-      <div className="absolute inset-0 bg-[#040508]/92 backdrop-blur-3xl -z-10" />
+      {/* ── Layer 1: Deep Frosted Liquid Glass & Dark Carbon Vignette ── */}
+      <div className="absolute inset-0 bg-[#040508]/[0.92] backdrop-blur-3xl -z-10" />
 
       {/* Layer 2: Subtle Isometric Tech Grid */}
       <div
@@ -140,7 +143,11 @@ export const CompeteCountdownOverlay = memo(function CompeteCountdownOverlay({
           <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/10 font-mono text-[10px] tracking-wider text-zinc-400">
             <span className="font-bold text-zinc-300 uppercase">{lobbyConfig?.mode || 'WORDS'}</span>
             <span className="text-zinc-600">|</span>
-            <span className="text-zinc-300 tabular-nums">{lobbyConfig?.words || 50} WORDS</span>
+            <span className="text-zinc-300 tabular-nums">
+              {lobbyConfig?.mode === 'CODE'
+                ? (lobbyConfig.language || 'JS').toUpperCase()
+                : `${lobbyConfig?.words || 50} WORDS`}
+            </span>
           </div>
         </div>
 
@@ -260,7 +267,7 @@ export const CompeteCountdownOverlay = memo(function CompeteCountdownOverlay({
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
             <span className="text-[10px] font-mono font-bold tracking-widest uppercase text-zinc-400">
-              GRID LOCKED ({players.length} RACERS)
+              GRID LOCKED ({players.length} {players.length === 1 ? 'RACER' : 'RACERS'})
             </span>
           </div>
 
@@ -299,4 +306,6 @@ export const CompeteCountdownOverlay = memo(function CompeteCountdownOverlay({
       </motion.div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 });

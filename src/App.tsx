@@ -61,6 +61,7 @@ import { ACADEMY_PROGRESS_CHANGED, onSyncEvent } from '@/lib/syncEvents';
 import { readLocalProgress, writeLocalProgress } from '@/lib/progress';
 import { appStorage, StorageKeys } from '@/lib/storage';
 import { useFriends } from '@/hooks/useFriends';
+import { useMessages } from '@/hooks/useMessages';
 import { PracticeArena } from '@/components/PracticeArena';
 import { HEX_ABILITIES, applyIncomingHex, pruneExpiredHexes, type ActiveHex, type HexType } from '@/lib/sabotageEngine';
 import type { BoardTab } from '@/components/LeaderboardSidebar';
@@ -85,7 +86,10 @@ import { useSmartDrills } from '@/hooks/useSmartDrills';
 import { useWordWeakness } from '@/hooks/useWordWeakness';
 import { aggregateWords, type DrillRunMeta } from '@/lib/wordWeakness';
 import { useCosmetics } from '@/hooks/useCosmetics';
-import { AI_KEYS, getStoredAIKey, PROVIDER_PRESETS } from '@/lib/aiClient';
+import { PROVIDER_PRESETS, normalizeBaseUrl } from '@/lib/aiClient';
+import { SmartEngineProvider } from '@/context/SmartEngineContext';
+import { useSmartEngineConfig } from '@/hooks/useSmartEngineConfig';
+import { Z } from '@/lib/layout';
 import { CosmicNavBar } from '@/components/CosmicNavBar';
 const CosmicLiquidShader = lazyWithRetry(() => import('@/components/CosmicLiquidShader'), 'CosmicLiquidShader');
 import { useShaderConfig } from '@/hooks/useShaderConfig';
@@ -190,6 +194,9 @@ function MainApp() {
   const [showThemeMenu, setShowThemeMenu] = useState(false);
   const [showSoundMenu, setShowSoundMenu] = useState(false);
   const [isAruOpen, setIsAruOpen] = useState(false);
+  const [hasOpenedAru, setHasOpenedAru] = useState(false);
+  const [hasActivatedModalLayer, setHasActivatedModalLayer] = useState(false);
+  const engineConfig = useSmartEngineConfig();
 
   // Measures the navbar and the bottom dock and publishes their real heights
   // as --nav-h / --dock-h. Every stage derives its top padding from that
@@ -214,32 +221,21 @@ function MainApp() {
     }
   }, [openModal]);
 
-  const [techAiState, setTechAiState] = useState({
-
-    apiKey: getStoredAIKey(),
-    baseUrl: localStorage.getItem(AI_KEYS.byokUrl) || 'https://api.groq.com/openai/v1',
-    model: localStorage.getItem(AI_KEYS.byokModel) || 'groq/compound-mini',
-    connectionStatus: 'idle' as const,
-    connectionError: '',
-    modelCount: 0
-  });
-
-  useEffect(() => {
-    const handleStorage = () => {
-      setTechAiState(prev => ({
-        ...prev,
-        apiKey: getStoredAIKey(),
-        baseUrl: localStorage.getItem(AI_KEYS.byokUrl) || 'https://api.groq.com/openai/v1',
-        model: localStorage.getItem(AI_KEYS.byokModel) || 'groq/compound-mini',
-      }));
-    };
-    window.addEventListener('storage', handleStorage);
-    window.addEventListener('typenova_ai_sync', handleStorage);
-    return () => {
-      window.removeEventListener('storage', handleStorage);
-      window.removeEventListener('typenova_ai_sync', handleStorage);
-    };
-  }, []);
+  const techAiState = useMemo(() => ({
+    apiKey: engineConfig.byokKey,
+    baseUrl: engineConfig.byokUrl,
+    model: engineConfig.byokModel,
+    connectionStatus: engineConfig.connectionStatus,
+    connectionError: engineConfig.connectionError,
+    modelCount: engineConfig.availableModels.length,
+  }), [
+    engineConfig.byokKey,
+    engineConfig.byokUrl,
+    engineConfig.byokModel,
+    engineConfig.connectionStatus,
+    engineConfig.connectionError,
+    engineConfig.availableModels.length,
+  ]);
 
   const openTabTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const academyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -253,29 +249,6 @@ function MainApp() {
       if (stageTransitionTimerRef.current) clearTimeout(stageTransitionTimerRef.current);
     };
   }, []);
-
-  const techCapabilities = useMemo(() => ({
-    openTab: (tabId: string) => {
-      openModal('settings');
-
-      if (openTabTimeoutRef.current) clearTimeout(openTabTimeoutRef.current);
-      openTabTimeoutRef.current = setTimeout(() => window.dispatchEvent(new CustomEvent('open_settings_tab', { detail: tabId })), 50);
-    },
-    setProvider: (providerOrUrl: string) => {
-      const preset = PROVIDER_PRESETS.find(p => p.id === providerOrUrl || p.url === providerOrUrl);
-      const targetUrl = preset?.url ?? providerOrUrl;
-      const cleanUrl = targetUrl.replace(/\/chat\/completions\/?$/, '').replace(/\/models\/?$/, '');
-      localStorage.setItem(AI_KEYS.byokUrl, cleanUrl);
-      if (preset?.model) {
-        localStorage.setItem(AI_KEYS.byokModel, preset.model);
-      }
-      window.dispatchEvent(new Event('storage'));
-    },
-    setModel: (model: string) => {
-      localStorage.setItem(AI_KEYS.byokModel, model);
-      window.dispatchEvent(new Event('storage'));
-    }
-  }), [openModal]);
 
   const [themeFont, setThemeFont] = useState(() => appStorage.getString(StorageKeys.FONT, 'JetBrains Mono'));
 
@@ -297,7 +270,7 @@ function MainApp() {
   const [raceActive, setRaceActive] = useState(false);
   const [isRankedMatch, setIsRankedMatch] = useState(false);
 
-  const isSabotagePreview = typeof window !== 'undefined' && window.location.search.includes('sabotage=1');
+  const isSabotagePreview = Boolean(import.meta.env.DEV && typeof window !== 'undefined' && window.location.search.includes('sabotage=1'));
   const [testHexes, setTestHexes] = useState<ActiveHex[]>([]);
   const [testHexEnergy, setTestHexEnergy] = useState<number>(85);
 
@@ -606,6 +579,9 @@ function MainApp() {
   const handleSignOut = useCallback(() => { void auth.signOut(); }, [auth]);
   const handleUnlockGodMode = useCallback(() => openModal('godMode'), [openModal]);
   const friendsState = useFriends({ supabase, session: auth.session, username: cloud.username });
+  const commsState = useMessages({ supabase, userId: auth.session?.user?.id });
+  const onlineFriendsCount = useMemo(() => friendsState.friends?.filter(f => f.isOnline).length || 0, [friendsState.friends]);
+  const unreadCommsCount = useMemo(() => Object.values(commsState.unreadCounts || {}).reduce((acc, c) => acc + c, 0), [commsState.unreadCounts]);
 
   const challenges = useChallenges({
     supabase,
@@ -699,13 +675,20 @@ function MainApp() {
   // into a synced countdown on the same text. We reuse the whole typing
   // engine — the race just supplies the text and a shared start moment.
   const race = useRace({
-    onStart: (text, startAt) => {
+    onStart: (text, startAt, raceConfig) => {
       setRaceActive(true);
       setCurrentStage('compete');
-      // Reset engine but keep raceActive; disable modifier modes for fairness
+      // Reset engine but keep raceActive; force word-based race config & disable solo modifiers for fairness
       typing.resetEngine();
       typing.setTargetText(text);
+      game.setTestMode('words');
+      if (raceConfig) {
+        game.setLevel(raceConfig.mode);
+        game.setWordCount(raceConfig.words);
+        if (raceConfig.language) game.setCodeLanguage(raceConfig.language);
+      }
       game.setZenMode(false); game.setMirroredMode(false); game.setDailyActive(false);
+      game.setGhostPacer(false);
       game.setSuddenDeath(false); game.setBlindMode(false); game.setFogMode(false);
       game.setStickyKeysMode(false); game.setOverclockedMode(false);
       // Everyone counts down to the SAME absolute timestamp. The lobby already
@@ -718,6 +701,16 @@ function MainApp() {
       typing.setPhase('COUNTDOWN');
     },
   });
+
+  // Keep in-lobby presence synced when username, Elo (e.g. after a ranked duel), or title updates
+  useEffect(() => {
+    if (race.status !== 'lobby') return;
+    race.syncIdentity({
+      name: cloud.username || undefined,
+      elo: cloud.elo,
+      title: activeTitle,
+    });
+  }, [race.status, race.syncIdentity, cloud.username, cloud.elo, activeTitle]);
 
   const handleChallengeFriend = useCallback((
     friendUsername: string,
@@ -792,6 +785,8 @@ function MainApp() {
 
   // Handle URL share links
   useEffect(() => {
+    if (!auth.authReady) return;
+    if (auth.session && ((cloud.status as string) === 'loading' || cloud.status === 'syncing' || (!cloud.username && cloud.status !== 'needs-username' && cloud.status !== 'error'))) return;
     const params = new URLSearchParams(window.location.search);
     const room = params.get('room') || params.get('race');
     if (room && room.length === 6) {
@@ -802,9 +797,7 @@ function MainApp() {
       // Clean up URL so it doesn't linger
       window.history.replaceState({}, '', window.location.pathname);
     }
-    // Depends on `race.joinRoom` (stable), not on the whole `race` object —
-    // that was rebuilt every render, so this re-ran on every keystroke.
-  }, [cloud.username, cloud.elo, auth.user?.id, race.joinRoom, activeTitle]);
+  }, [auth.authReady, auth.session, cloud.status, cloud.username, cloud.elo, auth.user?.id, race.joinRoom, activeTitle]);
 
   // Rematch State Sync: when the room status returns to 'lobby' while a race was active,
   // unmount the Results screen and pull all connected clients back into the VS Lobby together!
@@ -882,20 +875,29 @@ function MainApp() {
 
   const fetchFriendsBoard = useCallback(async () => {
     if (!supabase || !cloud.username) return;
+    const sb = supabase;
     const usernames = [cloud.username, ...friendsState.friends.map(f => f.username)];
-    const data = [];
-    let fetchError = null;
     const chunkSize = 40;
+    const chunks: string[][] = [];
     for (let i = 0; i < usernames.length; i += chunkSize) {
-      const chunk = usernames.slice(i, i + chunkSize);
-      const { data: chunkData, error } = await supabase.from('leaderboard').select('username, wpm, accuracy').in('username', chunk);
-      if (error) { fetchError = error; break; }
-      if (chunkData) data.push(...chunkData);
+      chunks.push(usernames.slice(i, i + chunkSize));
     }
 
-    if (!fetchError && data) {
+    try {
+      const results = await Promise.all(
+        chunks.map(chunk =>
+          sb.from('leaderboard').select('username, wpm, accuracy').in('username', chunk)
+        )
+      );
+
+      const data: Array<{ username: string; wpm: number; accuracy: number }> = [];
+      for (const res of results) {
+        if (res.error) throw res.error;
+        if (res.data) data.push(...res.data);
+      }
+
       const sortedData = [...data].sort((a, b) => b.wpm - a.wpm);
-      const existing = new Map();
+      const existing = new Map<string, { username: string; wpm: number; accuracy: number }>();
       for (const row of sortedData) {
         const lower = row.username.toLowerCase();
         if (!existing.has(lower)) {
@@ -904,7 +906,7 @@ function MainApp() {
       }
 
       const seen = new Set<string>();
-      const combined = [];
+      const combined: Array<{ username: string; wpm: number; accuracy: number }> = [];
       for (const uname of usernames) {
         const lower = uname.toLowerCase();
         if (seen.has(lower)) continue;
@@ -914,6 +916,8 @@ function MainApp() {
       }
       combined.sort((a, b) => b.wpm - a.wpm);
       setFriendsBoard(combined);
+    } catch (err) {
+      console.warn('[friendsBoard] fetch failed:', err);
     }
   }, [friendsState.friends, cloud.username]);
 
@@ -960,15 +964,17 @@ function MainApp() {
   // this also captures history/PB/daily writes that don't have React deps.
   useEffect(() => {
     if (cloud.status === 'synced' && cloud.username) {
+      const h = loadHistory();
+      const recent = h.slice(-20);
       const stats = {
-        maxWpm: (() => { const h: HistoryEntry[] = loadHistory(); return h.length ? Math.max(...h.map((e: HistoryEntry) => e.wpm)) : 0; })(),
-        avgAccuracy: (() => { const h: HistoryEntry[] = loadHistory().slice(-20); return h.length ? Math.round(h.reduce((a: number, e: HistoryEntry) => a + e.acc, 0) / h.length) : 0; })(),
+        maxWpm: h.reduce((max, e) => (e.wpm > max ? e.wpm : max), 0),
+        avgAccuracy: recent.length ? Math.round(recent.reduce((a, e) => a + e.acc, 0) / recent.length) : 0,
         testsCompleted: rpg.testsCompleted,
         dailyStreak,
         racesWon,
-        totalWordsTyped: (() => { const h: HistoryEntry[] = loadHistory(); return h.reduce((a: number, e: HistoryEntry) => a + e.size, 0); })(),
+        totalWordsTyped: h.reduce((a, e) => a + e.size, 0),
         bestCombo: rpg.bestCombo,
-        avgConsistency: (() => { const h: HistoryEntry[] = loadHistory().slice(-20); return h.length ? Math.round(h.reduce((a: number, e: HistoryEntry) => a + (e.cons ?? 100), 0) / h.length) : 0; })(),
+        avgConsistency: recent.length ? Math.round(recent.reduce((a, e) => a + (e.cons ?? 100), 0) / recent.length) : 0,
       };
       const activeId = activeTitle;
       const unlocked = TITLE_BADGES.filter((b) => {
@@ -1057,13 +1063,13 @@ function MainApp() {
 
     rpg.resetRPGFlags();
     particles.clearAll();
+    isAssistedRunRef.current = false;
   }, [typing, rpg, particles, race.leave, game.configRef, raceActive]);
 
   useEffect(() => {
     handleResetRef.current = handleReset;
   }, [handleReset]);
   // ─── Save Score ──────────────────────────────────────────────────
-  // First-login: claim a display name (creates the profile row).
   const submitUsername = useCallback(async () => {
     const name = nameInput.trim();
     if (name.length < 2) { setNameErr('At least 2 characters'); return; }
@@ -1071,8 +1077,18 @@ function MainApp() {
     setNameErr('');
     const res = await cloud.saveUsername(name);
     setSavingName(false);
-    if (!res.ok) setNameErr(res.error || 'Failed');
-  }, [nameInput, cloud.saveUsername]);
+    if (!res.ok) {
+      setNameErr(res.error || 'Failed');
+    } else {
+      const chosenAvatar = appStorage.getString(StorageKeys.AVATAR_ID, 'default');
+      if (chosenAvatar && supabase && auth.user?.id) {
+        fireAndForget(
+          supabase.from('public_profiles').update({ avatar_id: chosenAvatar }).eq('id', auth.user.id),
+          'sync chosen avatar on registration'
+        );
+      }
+    }
+  }, [nameInput, cloud.saveUsername, supabase, auth.user?.id]);
 
   // ─── Real-Time Audio Transcription Shadowing ─────────────────────
   const [dictationSpokenIndex, setDictationSpokenIndex] = useState(0);
@@ -1167,20 +1183,27 @@ function MainApp() {
     weakKeys: aruWeakKeys,
   }), [finishedWpm, finishedAcc, rpg.userLevel, rpg.testsCompleted, dailyStreak, aruWeakKeys]);
 
+  const [lastDrillKeys, setLastDrillKeys] = useState<string[]>([]);
+
   const startSmartDrill = useCallback(async (sessionKeys?: string[]) => {
-    const targetKeys = sessionKeys && sessionKeys.length > 0 ? sessionKeys : smartDrillKeys;
+    const targetKeys = Array.isArray(sessionKeys) && sessionKeys.length > 0 ? sessionKeys : smartDrillKeys;
     if (targetKeys.length === 0) {
       toast.error('Not enough data! Play a few rounds first to generate weak keys.');
       return;
     }
 
     try {
+      setLastDrillKeys(targetKeys);
       const result = await generateDrill(targetKeys);
       launchDrill(result.text);
-    } catch (err) {
+      if (location.pathname !== '/') {
+        navigate('/', { replace: false });
+      }
+      setCurrentStage('practice');
+    } catch {
       toast.error('Failed to generate drill. Is Aru offline?');
     }
-  }, [smartDrillKeys, generateDrill, launchDrill]);
+  }, [smartDrillKeys, generateDrill, launchDrill, location.pathname, navigate]);
 
   // ─── Word-weakness drills (dossier panel, practice badge, Academy trainer) ───
   const startWordDrill = useCallback(async (words: string[]) => {
@@ -1191,10 +1214,14 @@ function MainApp() {
     try {
       const result = await generateWordDrill(words);
       launchDrill(result.text, { targetWords: words });
+      if (location.pathname !== '/') {
+        navigate('/', { replace: false });
+      }
+      setCurrentStage('practice');
     } catch {
       toast.error('Failed to generate word drill. Is Aru offline?');
     }
-  }, [generateWordDrill, launchDrill]);
+  }, [generateWordDrill, launchDrill, location.pathname, navigate]);
 
   const startDueWordsDrill = useCallback(() => {
     void startWordDrill(wordWeakness.due.slice(0, 10));
@@ -1313,10 +1340,16 @@ function MainApp() {
   const finishDurationMs = typing.startTime && typing.endTime ? typing.endTime - typing.startTime : 0;
 
   // ─── Auto-Save ──────────────
+  const isAssistedRunRef = useRef(false);
   const hasAutoSavedRef = useRef(false);
   useEffect(() => {
     if (typing.phase !== 'FINISHED' || !typing.endTime || hasAutoSavedRef.current || game.microDrillActive) return;
     hasAutoSavedRef.current = true;
+
+    if (isAssistedRunRef.current) {
+      setSaveStatus('ASSISTED RUN — NOT SAVED');
+      return;
+    }
 
     if (game.level === 'CUSTOM') {
       setSaveStatus('CUSTOM MODE — NOT SAVED');
@@ -1385,6 +1418,7 @@ function MainApp() {
   useEffect(() => {
     if (typing.phase === 'READY' || typing.phase === 'CONFIGURING') {
       hasAutoSavedRef.current = false;
+      isAssistedRunRef.current = false;
     }
   }, [typing.phase]);
 
@@ -1393,6 +1427,7 @@ function MainApp() {
   // ─── RPG Processing on Test Finish ───────────────────────────────
   useEffect(() => {
     if (typing.phase !== 'FINISHED' || !typing.endTime || !typing.startTime) return;
+    if (isAssistedRunRef.current) return;
     const statsInput = typing.input;
     const timeMs = typing.endTime - typing.startTime;
     const stats = typing.calculateStats(statsInput, timeMs, typing.timePenalty, typing.startTime, true);
@@ -1612,7 +1647,7 @@ function MainApp() {
   const handleAcceptChallenge = useCallback(async () => {
     const roomCode = await challenges.acceptChallenge();
     if (roomCode) {
-      handleRaceJoin(roomCode, cloud.username || 'Player', true);
+      handleRaceJoin(roomCode, cloud.username || 'Player', false);
       closeModal();
       setRaceActive(false);
       setCurrentStage('compete');
@@ -1639,8 +1674,9 @@ function MainApp() {
     if (quickMatchActedRef.current === mm.roomCode) return;
     quickMatchActedRef.current = mm.roomCode;
 
-    // Elo can only move when the player has an account to move it on.
-    const ranked = isLoggedIn;
+    // Elo can only move when both players hold authenticated accounts.
+    const opponentIsSignedIn = Boolean(mm.opponentId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(mm.opponentId));
+    const ranked = isLoggedIn && opponentIsSignedIn;
     if (mm.isHost) {
       handleRaceCreate(cloud.username || 'Player', 2, ranked, mm.roomCode);
     } else {
@@ -1913,15 +1949,75 @@ function MainApp() {
     appStorage.set(StorageKeys.FONT, font);
   }, []);
 
-  const otherRacePlayers = useMemo(() => {
+  const racePlayersWithColors = useMemo(() => {
     if (!raceActive) return undefined;
-    return race.players
-      .map((p, index) => ({
-        ...p,
-        laneColor: LANE_COLORS[index % LANE_COLORS.length],
-      }))
-      .filter(p => p.id !== race.selfId);
-  }, [raceActive, race.players, race.selfId]);
+    return race.players.map((p, index) => ({
+      ...p,
+      laneColor: LANE_COLORS[index % LANE_COLORS.length],
+    }));
+  }, [raceActive, race.players]);
+
+  const otherRacePlayers = useMemo(() => {
+    if (!racePlayersWithColors) return undefined;
+    return racePlayersWithColors.filter(p => p.id !== race.selfId);
+  }, [racePlayersWithColors, race.selfId]);
+
+  const techCapabilities = useMemo(() => ({
+    openTab: (tabId: string) => {
+      try {
+        sessionStorage.setItem('typenova_pending_settings_tab', tabId);
+      } catch { /* ignore */ }
+      setIsAruOpen(false);
+      openModal('settings');
+
+      if (openTabTimeoutRef.current) clearTimeout(openTabTimeoutRef.current);
+      openTabTimeoutRef.current = setTimeout(() => window.dispatchEvent(new CustomEvent('open_settings_tab', { detail: tabId })), 50);
+    },
+    setProvider: (providerOrUrl: string) => {
+      const preset = PROVIDER_PRESETS.find(p => p.id === providerOrUrl || p.url === providerOrUrl);
+      if (preset && preset.id !== 'custom') {
+        engineConfig.handleProviderSelect(preset.id);
+      } else {
+        engineConfig.handleUrlChange(providerOrUrl);
+      }
+    },
+    setModel: (model: string) => {
+      engineConfig.handleModelChange(model);
+    },
+    testConnection: () => {
+      void engineConfig.testConnection();
+    },
+    fixUrl: () => {
+      const normalized = normalizeBaseUrl(engineConfig.byokUrl);
+      engineConfig.handleUrlChange(normalized);
+      toast.success('Base URL normalized.');
+    },
+    resetUsage: () => {
+      engineConfig.resetUsage();
+      toast.success('Local usage stats reset.');
+    },
+    toggleModifier: (id: string) => {
+      switch (id) {
+        case 'sudden_death': game.setSuddenDeath(prev => !prev); break;
+        case 'overclocked': game.setOverclockedMode(prev => !prev); break;
+        case 'blind': game.setBlindMode(prev => !prev); break;
+        case 'fog': game.setFogMode(prev => !prev); break;
+        case 'mirror': game.toggleMirror(); break;
+        case 'ghost': game.setGhostPacer(prev => !prev); break;
+        case 'focus': game.setFocusMode(prev => !prev); break;
+        case 'sticky': game.setStickyKeysMode(prev => !prev); break;
+      }
+    },
+  }), [
+    openModal,
+    engineConfig.byokUrl,
+    engineConfig.handleProviderSelect,
+    engineConfig.handleUrlChange,
+    engineConfig.handleModelChange,
+    engineConfig.testConnection,
+    engineConfig.resetUsage,
+    game,
+  ]);
 
   const techModifiersMemo = useMemo(() => ({
     sudden_death: game.suddenDeath,
@@ -2009,7 +2105,11 @@ function MainApp() {
   }, [openModal]);
 
   const handleToggleAru = useCallback(() => {
-    setIsAruOpen(prev => !prev);
+    setIsAruOpen(prev => {
+      const next = !prev;
+      if (next) setHasOpenedAru(true);
+      return next;
+    });
   }, []);
 
   const handleOpenChangelog = useCallback(() => {
@@ -2138,6 +2238,7 @@ function MainApp() {
       return;
     }
 
+    isAssistedRunRef.current = true;
     setIsBotRunning(true);
     toast.success(`Auto-Typist Bot launched at ${targetWpm} WPM`, { icon: '🤖' });
 
@@ -2199,6 +2300,7 @@ function MainApp() {
     const currentTarget = typing.targetText;
     if (!currentTarget || currentTarget.length === 0) return;
 
+    isAssistedRunRef.current = true;
     const totalChars = currentTarget.length;
     const clampedAcc = Math.min(Math.max(targetAcc, 50), 100);
     const totalErrors = Math.round(totalChars * (1 - clampedAcc / 100));
@@ -2230,6 +2332,7 @@ function MainApp() {
 
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (!import.meta.env.DEV) return;
       // Ctrl + Shift + Alt + G  OR  Ctrl + Shift + G
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'G' || e.key === 'g')) {
         e.preventDefault();
@@ -2242,9 +2345,33 @@ function MainApp() {
 
 
   // ─── Render ──────────────────────────────────────────────────────
-  const isResultsPreview = typeof window !== 'undefined' && window.location.search.includes('results=1');
+  const isResultsPreview = Boolean(import.meta.env.DEV && typeof window !== 'undefined' && window.location.search.includes('results=1'));
+  const showResultsView = typing.phase === 'FINISHED' || isResultsPreview;
 
-  if (typing.phase === 'FINISHED' || isResultsPreview) {
+  const shouldShowModalLayer = Boolean(
+    activeModal ||
+    isAruOpen ||
+    challenges.pendingChallenge ||
+    cloud.status === 'needs-username' ||
+    (typing.phase === 'COUNTDOWN' && !raceActive) ||
+    rpg.achievementQueue.length > 0
+  );
+
+  useEffect(() => {
+    if (shouldShowModalLayer && !hasActivatedModalLayer) {
+      setHasActivatedModalLayer(true);
+    }
+  }, [shouldShowModalLayer, hasActivatedModalLayer]);
+
+  useEffect(() => {
+    if (isAruOpen && !hasOpenedAru) {
+      setHasOpenedAru(true);
+    }
+  }, [isAruOpen, hasOpenedAru]);
+
+  let finishedViewNode: React.ReactNode = null;
+
+  if (showResultsView) {
     let ghostTimeline: Array<{ t: number; wpm: number }> | null = null;
     let ghostLabel = '';
     let ghostDeltaS: number | undefined = undefined;
@@ -2392,6 +2519,7 @@ function MainApp() {
       displayName: cloud.username,
       onSignIn: handleSignIn,
       onToggleAru: handleToggleAru,
+      hotkeysDisabled: Boolean(activeModal || isAruOpen),
       saveStatus: saveStatus || (isResultsPreview ? 'SCORE SAVED!' : ''),
       timelinePoints: typing.timelinePoints && typing.timelinePoints.length > 0 ? typing.timelinePoints : (isResultsPreview ? [
         { t: 0, wpm: 75, rawWpm: 80, errors: 0 },
@@ -2427,8 +2555,8 @@ function MainApp() {
     };
 
     if (raceActive) {
-      return (
-        <ErrorBoundary onReset={handleReset}>
+      finishedViewNode = (
+        <ErrorBoundary onReset={handleReset} title="Race Results Error" description="An unexpected error occurred while rendering race results.">
           <Suspense fallback={<div className="min-h-screen bg-[#080809] flex items-center justify-center font-mono text-xs text-zinc-500 font-bold uppercase tracking-widest">LOADING RACE RESULTS...</div>}>
             <RaceResultsScreen
               {...resultsProps}
@@ -2460,40 +2588,43 @@ function MainApp() {
           </Suspense>
         </ErrorBoundary>
       );
+    } else {
+      const activeDrillKeys = lastDrillKeys.length > 0 ? lastDrillKeys : smartDrillKeys;
+      finishedViewNode = (
+        <ErrorBoundary onReset={handleReset} title="Result Render Error" description="An unexpected error occurred while rendering the results screen.">
+          <Suspense fallback={<div className="min-h-screen bg-[#080809] flex items-center justify-center font-mono text-xs text-zinc-500 font-bold uppercase tracking-widest">ANALYZING SESSION TELEMETRY...</div>}>
+            {game.microDrillActive ? (
+              <AIDrillResultsScreen
+                wpm={typing.wpm}
+                accuracy={typing.accuracy}
+                theme={theme}
+                smartDrillKeys={activeDrillKeys}
+                isGenerating={isSmartDrillGenerating}
+                onGenerateAnother={() => { void startSmartDrill(activeDrillKeys); }}
+                onRetry={handleRetryDrill}
+                onExit={exitMicroDrill}
+              />
+            ) : (
+              <ResultsScreen {...resultsProps} />
+            )}
+            {activeModal === 'replay' && (
+              <ReplayModal
+                targetText={typing.targetText}
+                log={typing.keystrokeLog.current}
+                theme={theme}
+                onClose={closeModal}
+              />
+            )}
+          </Suspense>
+        </ErrorBoundary>
+      );
     }
-
-    return (
-      <ErrorBoundary onReset={handleReset}>
-        <Suspense fallback={<div className="min-h-screen bg-[#080809] flex items-center justify-center font-mono text-xs text-zinc-500 font-bold uppercase tracking-widest">ANALYZING SESSION TELEMETRY...</div>}>
-          {game.microDrillActive ? (
-            <AIDrillResultsScreen
-              wpm={typing.wpm}
-              accuracy={typing.accuracy}
-              theme={theme}
-              smartDrillKeys={smartDrillKeys}
-              isGenerating={isSmartDrillGenerating}
-              onGenerateAnother={startSmartDrill}
-              onRetry={handleRetryDrill}
-              onExit={exitMicroDrill}
-            />
-          ) : (
-            <ResultsScreen {...resultsProps} />
-          )}
-          {activeModal === 'replay' && (
-            <ReplayModal
-              targetText={typing.targetText}
-              log={typing.keystrokeLog.current}
-              theme={theme}
-              onClose={closeModal}
-            />
-          )}
-        </Suspense>
-      </ErrorBoundary>
-    );
   }
 
   return (
     <>
+      {finishedViewNode ?? (
+        <>
       <TypingController
         typing={typing}
         audio={audio}
@@ -2504,8 +2635,7 @@ function MainApp() {
         activeModal={activeModal}
         // The dossier is a page, not a dialog, so it isn't in `activeModal` —
         // without this every keystroke on it drove the test underneath.
-        // Also block keyboard when not in practice stage (e.g. typing in compete lobby chat)
-        keyboardBlocked={dossierOpen || analyticsOpen || donateOpen || (currentStage !== 'practice' && !raceActive)}
+        keyboardBlocked={dossierOpen || analyticsOpen || donateOpen || (currentStage !== 'practice' && !raceActive) || cloud.status === 'needs-username'}
         raceActive={raceActive}
         theme={theme}
         tetrisEffect={tetrisEffect}
@@ -2608,6 +2738,8 @@ function MainApp() {
           activeTitle={activeTitle}
           dailyStreak={dailyStreak}
           isLoggedIn={isLoggedIn}
+          onlineFriendsCount={onlineFriendsCount}
+          unreadCommsCount={unreadCommsCount}
           onOpenProfile={handleOpenProfile}
           onOpenAcademy={enterAcademy}
           onOpenPractice={handleOpenPractice}
@@ -2764,6 +2896,9 @@ function MainApp() {
                         mutatable={mutatable}
                         pbGhost={pbGhost}
                         rivalGhost={activeRivalPace}
+                        racePlayers={racePlayersWithColors ?? []}
+                        raceSelfId={race.selfId ?? ''}
+                        raceRoomCode={race.code}
                         otherRacePlayers={otherRacePlayers ?? []}
                         dictationSpokenIndex={dictationSpokenIndex}
                         handleChangeLevel={handleArenaChangeLevel}
@@ -2952,7 +3087,7 @@ function MainApp() {
 
         {/* Floating Bottom Controls */}
         <BottomControlsDock
-          shouldHideClutter={shouldHideClutter || isAcademyMode}
+          shouldHideClutter={shouldHideClutter || isAcademyMode || (currentStage === 'compete' && race.status !== 'idle' && race.status !== 'joining')}
           theme={theme}
           activeModal={activeModal}
           isAruOpen={isAruOpen}
@@ -2968,94 +3103,89 @@ function MainApp() {
           onSignIn={handleSignIn}
           onSignOut={handleSignOut}
         />
+        </div>
+        </>
+      )}
 
-        {/* Consolidated Modals & Overlays */}
-        {Boolean(
-          activeModal ||
-          isAruOpen ||
-          challenges.pendingChallenge ||
-          cloud.status === 'needs-username' ||
-          (typing.phase === 'COUNTDOWN' && !raceActive) ||
-          rpg.achievementQueue.length > 0
-        ) && (
-          <Suspense fallback={null}>
-            <AppModalManager
+      {/* Consolidated Modals & Overlays (Mounted across both active stages and results screens) */}
+      {Boolean(hasActivatedModalLayer || shouldShowModalLayer) && (
+        <Suspense fallback={null}>
+          <AppModalManager
             activeModal={activeModal}
-          theme={theme}
-          themeIndex={themeIndex}
-          soundProfile={soundProfile}
-          themeFont={themeFont}
-          wallpaperUrl={wallpaperUrl}
-          wallpaperTheme={wallpaperTheme}
-          brightness={brightness}
-          setBrightness={setBrightness}
-          blur={blur}
-          setBlur={setBlur}
-          customAccent={customAccent}
-          setCustomAccent={setCustomAccent}
-          selectCuratedWallpaper={selectCuratedWallpaper}
-          handleFileUpload={handleFileUpload}
-          clearWallpaper={clearWallpaper}
-          isLoggedIn={isLoggedIn}
-          cloud={cloud}
-          supabase={supabase}
-          auth={auth}
-          game={game}
-          typing={modalTyping}
-          rpg={rpg}
-          quests={quests}
-          friendsState={friendsState}
-          challenges={challenges}
-          dailyStreak={dailyStreak}
-          pbGhost={pbGhost}
-          modeKey={boardModeKey}
-          modeBoard={modeBoard}
-          modeBoardLoading={modeBoardLoading}
-          modeBoardUnavailable={modeBoardUnavailable}
-          rivalGhost={rivalGhost}
-          rivalPendingId={rivalPendingId}
-          onSelectRival={handleSelectRival}
-          isRankedMatch={isRankedMatch || race.isRanked}
-          tetrisEffect={tetrisEffect}
-          isAruOpen={isAruOpen}
-          shouldHideClutter={shouldHideClutter}
-          nameInput={nameInput}
-          nameErr={nameErr}
-          savingName={savingName}
-          aruStats={aruStats}
-          techAiState={techAiState}
-          techModifiersMemo={techModifiersMemo}
-          techCapabilities={techCapabilities}
-          onCloseModal={closeModal}
-          onOpenModal={openModal}
-          onSelectTheme={selectTheme}
-
-          onSelectSoundProfile={selectSoundProfile}
-          onSetThemeFont={handleSetThemeFont}
-          onChallengeFriend={handleChallengeFriend}
-          onOpenProfile={handleOpenProfile}
-          onSetTetrisEffect={setTetrisEffect}
-
-          onToggleAru={handleToggleAru}
-          onCloseAru={handleCloseAru}
-          onStartSmartDrill={startSmartDrill}
-          onSetNameInput={setNameInput}
-          onSetNameErr={setNameErr}
-          onSubmitUsername={submitUsername}
-          onPlayPreviewSound={handlePlayPreviewSound}
-          onAcceptChallenge={handleAcceptChallenge}
-          onDeclineChallenge={handleDeclineChallenge}
-          onTriggerTestHex={handleTriggerTestHex}
-          onClearTestHexes={handleClearTestHexes}
-          onSetTestHexEnergy={setTestHexEnergy}
-          isBotRunning={isBotRunning}
-          onToggleBot={handleToggleBot}
-          onInstantFinish={handleInstantFinish}
-          raceActive={raceActive}
-        />
-          </Suspense>
-        )}
-      </div>
+            theme={theme}
+            themeIndex={themeIndex}
+            soundProfile={soundProfile}
+            themeFont={themeFont}
+            wallpaperUrl={wallpaperUrl}
+            wallpaperTheme={wallpaperTheme}
+            brightness={brightness}
+            setBrightness={setBrightness}
+            blur={blur}
+            setBlur={setBlur}
+            customAccent={customAccent}
+            setCustomAccent={setCustomAccent}
+            selectCuratedWallpaper={selectCuratedWallpaper}
+            handleFileUpload={handleFileUpload}
+            clearWallpaper={clearWallpaper}
+            isLoggedIn={isLoggedIn}
+            cloud={cloud}
+            supabase={supabase}
+            auth={auth}
+            game={game}
+            typing={modalTyping}
+            rpg={rpg}
+            quests={quests}
+            friendsState={friendsState}
+            commsState={commsState}
+            challenges={challenges}
+            dailyStreak={dailyStreak}
+            pbGhost={pbGhost}
+            modeKey={boardModeKey}
+            modeBoard={modeBoard}
+            modeBoardLoading={modeBoardLoading}
+            modeBoardUnavailable={modeBoardUnavailable}
+            rivalGhost={rivalGhost}
+            rivalPendingId={rivalPendingId}
+            onSelectRival={handleSelectRival}
+            isRankedMatch={isRankedMatch || race.isRanked}
+            tetrisEffect={tetrisEffect}
+            isAruOpen={isAruOpen}
+            shouldMountAru={hasOpenedAru || isAruOpen}
+            shouldHideClutter={shouldHideClutter}
+            nameInput={nameInput}
+            nameErr={nameErr}
+            savingName={savingName}
+            aruStats={aruStats}
+            techAiState={techAiState}
+            techModifiersMemo={techModifiersMemo}
+            techCapabilities={techCapabilities}
+            onCloseModal={closeModal}
+            onOpenModal={openModal}
+            onSelectTheme={selectTheme}
+            onSelectSoundProfile={selectSoundProfile}
+            onSetThemeFont={handleSetThemeFont}
+            onChallengeFriend={handleChallengeFriend}
+            onOpenProfile={handleOpenProfile}
+            onSetTetrisEffect={setTetrisEffect}
+            onToggleAru={handleToggleAru}
+            onCloseAru={handleCloseAru}
+            onStartSmartDrill={startSmartDrill}
+            onSetNameInput={setNameInput}
+            onSetNameErr={setNameErr}
+            onSubmitUsername={submitUsername}
+            onPlayPreviewSound={handlePlayPreviewSound}
+            onAcceptChallenge={handleAcceptChallenge}
+            onDeclineChallenge={handleDeclineChallenge}
+            onTriggerTestHex={handleTriggerTestHex}
+            onClearTestHexes={handleClearTestHexes}
+            onSetTestHexEnergy={setTestHexEnergy}
+            isBotRunning={isBotRunning}
+            onToggleBot={handleToggleBot}
+            onInstantFinish={handleInstantFinish}
+            raceActive={raceActive}
+          />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -3096,8 +3226,8 @@ function PageMetaSync() {
 
   useEffect(() => {
     const path = location.pathname;
-    let title = 'TypeNova | Next-Gen Gamified Typing Platform';
-    let description = 'Next-Gen Gamified Typing Platform with AI Coach, RPG CyberHands, sensory soundscapes, and global multiplayer cyber racing.';
+    let title = 'TypeNova | Precision Typing & Multiplayer Arena';
+    let description = 'Gamified Typing Arena with smart practice drills, RPG CyberHands, custom soundscapes, and real-time multiplayer racing.';
 
     if (path === '/login') {
       title = 'Login & Operator Access | TypeNova';
@@ -3113,10 +3243,10 @@ function PageMetaSync() {
         title = isAnalytics 
           ? `${username} — Operator Analytics | TypeNova` 
           : `${username} — Operator Dossier | TypeNova`;
-        description = `Inspect ${username}'s typing telemetry, CPI mastery grade, burst speed, and CyberHands equipment on TypeNova.`;
+        description = `Inspect ${username}'s typing stats, CPI mastery grade, burst speed, and CyberHands equipment on TypeNova.`;
       } else if (isAnalytics) {
         title = 'Operator Analytics | TypeNova';
-        description = 'Deep dive into your keystroke telemetry, speed burst graphs, and fatigue curves.';
+        description = 'Deep dive into your keystroke metrics, speed burst graphs, and pacing curves.';
       } else {
         title = 'Operator Dossier | TypeNova';
         description = 'Your personal typing dossier, personal best records, quest milestones, and RPG loadouts.';
@@ -3160,38 +3290,40 @@ function PageMetaSync() {
 export default function App() {
   return (
     <AuthProvider>
-      <PageMetaSync />
-      <Routes>
-        <Route path="/" element={<AuthGuard><MainApp /></AuthGuard>} />
-        {/*
-          The dossier mounts the same `MainApp`, so navigating to it keeps the
-          typing engine, the race channel and the cloud sync alive — it is a
-          view swap inside the running app, not a fresh boot that would drop an
-          in-progress room. Two paths: nameless for your own, named for anyone
-          else's shareable link.
-        */}
-        <Route path="/operator" element={<AuthGuard><MainApp /></AuthGuard>} />
-        <Route path="/operator/analytics" element={<AuthGuard><MainApp /></AuthGuard>} />
-        <Route path="/operator/:username" element={<AuthGuard><MainApp /></AuthGuard>} />
-        <Route path="/operator/:username/analytics" element={<AuthGuard><MainApp /></AuthGuard>} />
-        <Route path="/donate" element={<AuthGuard><MainApp /></AuthGuard>} />
-        <Route
-          path="/login"
-          element={
-            <Suspense fallback={
-              <div className="min-h-screen bg-[#080809] flex items-center justify-center text-zinc-500 font-bold uppercase tracking-widest text-xs font-mono">
-                INITIALIZING TYPENOVA...
-              </div>
-            }>
-              <Login />
-            </Suspense>
-          }
-        />
-        {/* Anything else is a typo or a dead bookmark — send it home rather
-            than rendering a blank screen with no navigation. */}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-      <Toaster position="top-center" theme="dark" />
+      <SmartEngineProvider>
+        <PageMetaSync />
+        <Routes>
+          <Route path="/" element={<AuthGuard><MainApp /></AuthGuard>} />
+          {/*
+            The dossier mounts the same `MainApp`, so navigating to it keeps the
+            typing engine, the race channel and the cloud sync alive — it is a
+            view swap inside the running app, not a fresh boot that would drop an
+            in-progress room. Two paths: nameless for your own, named for anyone
+            else's shareable link.
+          */}
+          <Route path="/operator" element={<AuthGuard><MainApp /></AuthGuard>} />
+          <Route path="/operator/analytics" element={<AuthGuard><MainApp /></AuthGuard>} />
+          <Route path="/operator/:username" element={<AuthGuard><MainApp /></AuthGuard>} />
+          <Route path="/operator/:username/analytics" element={<AuthGuard><MainApp /></AuthGuard>} />
+          <Route path="/donate" element={<AuthGuard><MainApp /></AuthGuard>} />
+          <Route
+            path="/login"
+            element={
+              <Suspense fallback={
+                <div className="min-h-screen bg-[#080809] flex items-center justify-center text-zinc-500 font-bold uppercase tracking-widest text-xs font-mono">
+                  INITIALIZING TYPENOVA...
+                </div>
+              }>
+                <Login />
+              </Suspense>
+            }
+          />
+          {/* Anything else is a typo or a dead bookmark — send it home rather
+              than rendering a blank screen with no navigation. */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+        <Toaster position="top-center" theme="dark" style={{ zIndex: Z.toast }} />
+      </SmartEngineProvider>
     </AuthProvider>
   );
 }

@@ -99,7 +99,7 @@ const CodeSlot: React.FC<SlotProps & { invalid: boolean; accentRgb: string }> = 
     char, isActive, invalid, accentRgb,
 }) => (
     <div
-        className={`relative flex-1 min-w-0 h-13 sm:h-14 rounded-xl border flex items-center justify-center font-mono text-lg sm:text-xl font-black transition-all duration-150 ${invalid
+        className={`relative flex-1 min-w-0 h-[52px] sm:h-14 rounded-xl border flex items-center justify-center font-mono text-lg sm:text-xl font-black transition-all duration-150 ${invalid
             ? 'border-rose-500/70 bg-rose-950/20 text-rose-200'
             : isActive
                 ? 'bg-black/60 shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)] text-white'
@@ -315,7 +315,7 @@ const CompeteEntryScreenImpl: React.FC<CompeteEntryScreenProps> = ({
                     </div>
 
                     {/* One identity statement for the whole screen. */}
-                    <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[rgba(12,14,20,0.85)] border border-white/12 font-mono text-[10px] text-zinc-300">
+                    <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[rgba(12,14,20,0.85)] border border-white/[0.12] font-mono text-[10px] text-zinc-300">
                         <Users size={11} className="shrink-0 text-zinc-500" aria-hidden="true" />
                         <span>Racing as <span className="text-white font-bold">{username || 'Player'}</span></span>
                     </div>
@@ -445,8 +445,8 @@ const CompeteEntryScreenImpl: React.FC<CompeteEntryScreenProps> = ({
                                 />
                                 <div className="p-2.5 rounded-xl bg-white/[0.02] border border-white/5 font-mono text-[10px] leading-relaxed text-zinc-400 min-h-[3.25em] flex items-center">
                                     {isRanked
-                                        ? '1v1 only. Elo on the line â€” both racers must be signed in.'
-                                        : 'Up to four racers. Nothing at stake â€” pure practice.'}
+                                        ? '1v1 only. Elo on the line — both racers must be signed in.'
+                                        : 'Up to four racers. Nothing at stake — pure practice.'}
                                 </div>
                             </div>
 
@@ -466,7 +466,7 @@ const CompeteEntryScreenImpl: React.FC<CompeteEntryScreenProps> = ({
                                 {isRanked ? (
                                     <div className="min-h-[45px] flex items-center justify-center gap-2 rounded-full bg-amber-500/10 border border-amber-500/30 px-4 font-mono text-[11px] font-black uppercase tracking-widest text-amber-200">
                                         <Trophy size={13} className="shrink-0 text-amber-300" aria-hidden="true" />
-                                        Ranked duel Â· 2 P
+                                        Ranked duel · 2 P
                                     </div>
                                 ) : (
                                     <SegmentedControl
@@ -494,7 +494,7 @@ const CompeteEntryScreenImpl: React.FC<CompeteEntryScreenProps> = ({
                                 {creating
                                     ? <Loader2 size={17} className="animate-spin" aria-hidden="true" />
                                     : <Play size={17} className="fill-current" aria-hidden="true" />}
-                                <span>{creating ? 'Opening roomâ€¦' : isRanked ? 'Open ranked duel' : 'Create room'}</span>
+                                <span>{creating ? 'Opening room…' : isRanked ? 'Open ranked duel' : 'Create room'}</span>
                             </motion.button>
                         </motion.div>
 
@@ -624,7 +624,7 @@ const CompeteEntryScreenImpl: React.FC<CompeteEntryScreenProps> = ({
                                         title="Paste from clipboard"
                                         whileHover={reduce ? undefined : { scale: 1.04, transition: springSnappy }}
                                         whileTap={tapPress(reduce, 0.94)}
-                                        className="shrink-0 h-13 sm:h-14 w-12 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 hover:border-white/30 text-zinc-300 hover:text-white transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-sm group"
+                                        className="shrink-0 h-[52px] sm:h-14 w-12 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 hover:border-white/30 text-zinc-300 hover:text-white transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-sm group"
                                     >
                                         <ClipboardPaste size={15} style={{ color: `rgb(${accentRgb})` }} className="transition-transform group-hover:scale-110" aria-hidden="true" />
                                         <span className="font-mono text-[8px] font-bold uppercase tracking-wider text-zinc-400 group-hover:text-zinc-200">Paste</span>
@@ -733,7 +733,7 @@ const CompeteEntryScreenImpl: React.FC<CompeteEntryScreenProps> = ({
                                     {joining
                                         ? <Loader2 size={17} className="animate-spin" aria-hidden="true" />
                                         : <LogIn size={17} aria-hidden="true" />}
-                                    <span>{joining ? 'Connectingâ€¦' : codeComplete ? 'Join room' : 'Enter 6-digit code'}</span>
+                                    <span>{joining ? 'Connecting…' : codeComplete ? 'Join room' : 'Enter 6-digit code'}</span>
                                 </motion.button>
                             </form>
                         </motion.div>
@@ -766,7 +766,7 @@ const CompeteEntryScreenImpl: React.FC<CompeteEntryScreenProps> = ({
                     onClick={onBack}
                     whileHover={reduce ? undefined : { scale: 1.04, y: -2, transition: springSnappy }}
                     whileTap={tapPress(reduce, 0.96)}
-                    className="flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-2xl bg-[rgba(12,14,20,0.85)] border border-white/12 text-zinc-300 hover:text-white hover:bg-white/10 font-mono text-xs font-bold uppercase tracking-widest transition-colors cursor-pointer"
+                    className="flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-2xl bg-[rgba(12,14,20,0.85)] border border-white/[0.12] text-zinc-300 hover:text-white hover:bg-white/10 font-mono text-xs font-bold uppercase tracking-widest transition-colors cursor-pointer"
                 >
                     <ArrowLeft size={14} aria-hidden="true" /> Back to practice
                 </motion.button>

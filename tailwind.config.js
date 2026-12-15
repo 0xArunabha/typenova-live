@@ -5,15 +5,28 @@
 // NOTE: the config is evaluated once per build/dev-server start — after
 // adding or editing a theme, restart `npm run dev` to refresh the safelist.
 const jiti = require('jiti')(__dirname);
-const { THEMES } = jiti('./src/data/themes.ts');
+const { THEMES, rgbMap } = jiti('./src/data/themes.ts');
 const rawTokens = Object.values(THEMES)
   .flatMap(theme => Object.values(theme))
   .filter(v => typeof v === 'string')
   .flatMap(v => v.split(/\s+/))
   .filter(token => token.includes('-') || token.includes('['));
 
+const dynamicAccentTokens = Object.keys(rgbMap || {}).flatMap(accent => [
+  `text-${accent}-300`,
+  `text-${accent}-400`,
+  `border-${accent}-500/30`,
+  `border-${accent}-500/50`,
+  `bg-${accent}-500`,
+  `bg-${accent}-500/10`,
+  `bg-${accent}-500/20`,
+  `hover:bg-${accent}-500/10`,
+  `hover:bg-${accent}-500/20`
+]);
+
 const themeSafelist = [...new Set([
   ...rawTokens,
+  ...dynamicAccentTokens,
   ...rawTokens.filter(t => t.startsWith('border-') || t.startsWith('bg-')).map(t => `hover:${t}`)
 ])];
 

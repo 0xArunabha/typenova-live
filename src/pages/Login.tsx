@@ -214,11 +214,11 @@ export function Login() {
             </button>
 
             <h1 className="font-display-lg text-headline-xl-mobile md:text-[84px] text-white max-w-5xl leading-[1.05] tracking-tighter text-glow-premium drop-shadow-[0_8px_32px_rgba(0,0,0,0.9)] [text-shadow:_0_4px_24px_rgba(0,0,0,0.95)] flex flex-col items-center justify-center text-center">
-              <BlurText text="The Next-Gen" delay={45} className="inline-flex justify-center" />
+              <BlurText text="The Precision" delay={45} className="inline-flex justify-center" />
               <BlurText text="Gamified Typing Platform" delay={45} className="inline-flex justify-center mt-1" />
             </h1>
             <p className="font-body-lg text-xl text-on-surface-variant max-w-3xl mt-6 leading-relaxed font-light opacity-0 animate-fade-in-up delay-300 drop-shadow-md">
-              100% Free &amp; Open Source. Engineered for speed. Train with elite AI, compete globally, and upgrade your CyberHands in an uncompromising, high-fidelity environment.
+              100% Free &amp; Open Source. Built for speed and accuracy. Practice with smart drills, race globally, and upgrade your CyberHands in a responsive environment.
             </p>
 
             {/* Action Buttons Section */}
@@ -299,7 +299,7 @@ export function Login() {
                   onClick={() => openCard('privacy')} 
                   className="text-cyan-400 hover:text-cyan-300 underline underline-offset-2 font-medium cursor-pointer transition-colors"
                 >
-                  Privacy Protocol
+                  Privacy Policy
                 </button>
               </label>
             </div>

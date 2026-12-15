@@ -589,14 +589,26 @@ export const SupporterCertificateModal: React.FC<SupporterCertificateModalProps>
     ctx.fillStyle = sealGlow;
     ctx.fillRect(0, 0, W, H);
 
-    // ── 3. NOISE TEXTURE OVERLAY — Subtle grain ──
-    const noiseCount = 15000;
-    for (let i = 0; i < noiseCount; i++) {
-      const x = Math.random() * W;
-      const y = Math.random() * H;
-      const brightness = Math.random() * 255;
-      ctx.fillStyle = `rgba(${brightness}, ${brightness}, ${brightness}, 0.015)`;
-      ctx.fillRect(x, y, 1, 1);
+    // ── 3. NOISE TEXTURE OVERLAY — Subtle grain (fast pattern) ──
+    const tile = document.createElement('canvas');
+    tile.width = 128;
+    tile.height = 128;
+    const tCtx = tile.getContext('2d');
+    if (tCtx) {
+      const imgData = tCtx.createImageData(128, 128);
+      const buf = new Uint32Array(imgData.data.buffer);
+      for (let i = 0; i < buf.length; i++) {
+        if (Math.random() < 0.25) {
+          const v = (Math.random() * 255) | 0;
+          buf[i] = (4 << 24) | (v << 16) | (v << 8) | v; // ~0.015 alpha
+        }
+      }
+      tCtx.putImageData(imgData, 0, 0);
+      const pattern = ctx.createPattern(tile, 'repeat');
+      if (pattern) {
+        ctx.fillStyle = pattern;
+        ctx.fillRect(0, 0, W, H);
+      }
     }
 
     // ── 4. DIAGONAL WATERMARK PATTERN ──

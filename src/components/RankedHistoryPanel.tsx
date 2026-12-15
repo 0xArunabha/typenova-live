@@ -140,12 +140,11 @@ export const RankedHistoryPanel: React.FC<RankedHistoryPanelProps> = ({ theme, m
                                 initial={reduce ? false : { opacity: 0, scale: 1.4 }}
                                 animate={{ opacity: 1, scale: 1 }}
                                 transition={springSnappy}
-                                className={`font-mono text-[11px] font-black tabular-nums shrink-0 ${m.won ? theme?.text || 'text-cyan-400' : 'text-zinc-500'}`}
+                                className={`font-mono text-[11px] font-black tabular-nums shrink-0 ${m.won ? '' : 'text-zinc-500'}`}
                                 title={m.won ? 'Elo gained' : 'Approximate: only the winner\'s transfer is recorded'}
                                 style={m.won ? {
-                                    textShadow: theme?.glowPrimary
-                                        ? `0 0 12px rgba(${theme.glowPrimary}, 0.6)`
-                                        : '0 0 12px rgba(34, 211, 238, 0.6)',
+                                    color: `rgb(${theme?.glowPrimary || '34, 211, 238'})`,
+                                    textShadow: `0 0 12px rgba(${theme?.glowPrimary || '34, 211, 238'}, 0.6)`,
                                 } : undefined}
                             >
                                 {m.won ? `+${m.eloTransfer}` : `≈ −${m.eloTransfer}`}

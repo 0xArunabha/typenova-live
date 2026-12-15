@@ -1,12 +1,24 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Send, Bot, RotateCcw, AlertTriangle, Square, Copy, Check, Zap } from 'lucide-react';
 import { ChatMarkdown } from '@/components/ChatMarkdown';
-import { hasAIKey, PROVIDER_PRESETS, saveStoredAIKey } from '@/lib/aiClient';
 import {
+  AIError,
+  chatCompletion,
+  detectProvider,
+  isLikelyApiKey,
+  normalizeBaseUrl,
+  PROVIDER_PRESETS,
+  saveStoredAIKey,
+  stripReasoningTags,
+} from '@/lib/aiClient';
+import {
+  buildTechnicianMessages,
   offlineRespond,
   parseActions,
   readTechSnapshot,
+  shouldEscalateToLLM,
   suggestStarters,
+  type ActionId,
   type TechAction,
   type TechAiState,
 } from '@/lib/technicianBrain';
@@ -28,6 +40,7 @@ export interface TechnicianCapabilities {
   setProvider?: (providerId: string) => void;
   setModel?: (model: string) => void;
   testConnection?: () => void;
+  fixUrl?: () => void;
   resetUsage?: () => void;
   toggleModifier?: (id: string) => void;
 }
@@ -42,6 +55,7 @@ interface SupportTechnicianProps {
   onWakeAru?: () => void;
   initialQuery?: string | null;
   onQuerySent?: () => void;
+  onClearRegister?: (fn: (() => void) | null) => void;
 }
 
 /** Key-console destinations for `open_console`. An explicit allowlist rather
@@ -58,7 +72,7 @@ const CONSOLE_URLS: Record<string, string> = {
 const HISTORY_KEY = 'typenova_tech_history';
 const MAX_STORED = 40;
 
-const GREETING = "Look, rookie, I don't have all day. What's busted? Need a key? Don't know what a Ghost Pacer is? Spit it out so I can get back to calibrating the mainframe.";
+const GREETING = "Look, rookie, I don't have all day. What's broke? Need an API key? Don't know what a Ghost Pacer is? Ask away so I can get back to checking the engine.";
 
 
 let idCounter = 0;
@@ -78,9 +92,9 @@ function loadHistory(): Message[] {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length) {
         const valid = parsed
-          .filter((m: any) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+          .filter((m: StoredRawMessage) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
           .slice(-MAX_STORED);
-        if (valid.length) return valid;
+        if (valid.length) return valid as Message[];
       }
     }
   } catch {
@@ -89,7 +103,12 @@ function loadHistory(): Message[] {
   return [greetingMessage()];
 }
 
-export function SupportTechnician({ ai, modifiers, capabilities, embedded, onWakeAru, initialQuery, onQuerySent }: SupportTechnicianProps) {
+interface StoredRawMessage {
+  role?: unknown;
+  content?: unknown;
+}
+
+export function SupportTechnician({ ai, modifiers, capabilities, embedded, onWakeAru, initialQuery, onQuerySent, onClearRegister }: SupportTechnicianProps) {
   const [messages, setMessages] = useState<Message[]>(loadHistory);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
@@ -147,40 +166,74 @@ export function SupportTechnician({ ai, modifiers, capabilities, embedded, onWak
 
   // Rebuilt per send, not per render — it reads localStorage and the heatmap.
   const snapshotInputs = useRef({ ai, modifiers });
-  useEffect(() => { snapshotInputs.current = { ai, modifiers }; });
+  const latestRef = useRef({ lastTopic, capabilities, onWakeAru });
+  useEffect(() => {
+    snapshotInputs.current = { ai, modifiers };
+    latestRef.current = { lastTopic, capabilities, onWakeAru };
+  });
+
+  const liveSnapshot = useMemo(() => readTechSnapshot(ai, modifiers), [ai, modifiers]);
 
   // Suggestions are drawn from what's actually wrong with this install, so they
-  // are built fresh. We show them anytime the AI finishes typing so they are always available.
-  const starters = useMemo(() => {
-    const snapshot = readTechSnapshot(ai, modifiers);
-    return suggestStarters(snapshot);
-  }, [ai, modifiers]);
+  // are built fresh.
+  const starters = useMemo(() => suggestStarters(liveSnapshot), [liveSnapshot]);
+
+  const engineModeBadge = useMemo(() => {
+    if (!liveSnapshot.hasKey && liveSnapshot.nativeAiAvailable) {
+      return { label: 'HYBRID • GEMINI NANO', tone: 'text-cyan-300 border-cyan-500/30 bg-cyan-500/10' };
+    }
+    if (!liveSnapshot.hasKey) {
+      return { label: 'LOCAL ENGINE', tone: 'text-amber-300/80 border-amber-500/20 bg-amber-500/5' };
+    }
+    if (liveSnapshot.connectionStatus === 'error' || liveSnapshot.urlLooksWrong || liveSnapshot.keyProviderMismatch) {
+      return { label: 'DIAGNOSTIC • CHECK CONFIG', tone: 'text-rose-300 border-rose-500/30 bg-rose-500/10' };
+    }
+    return {
+      label: `HYBRID • ${liveSnapshot.providerLabel.toUpperCase()}`,
+      tone: 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10',
+    };
+  }, [liveSnapshot]);
 
   const showStarters = !isTyping && messages.length <= 1;
 
-  const executeAction = useCallback((action: TechAction) => {
-    const caps = capabilities;
-    if (!caps) return;
+  const supportedActionIds = useMemo<ActionId[]>(() => {
+    const ids: ActionId[] = ['open_console'];
+    if (capabilities?.openTab) ids.push('open_tab');
+    if (capabilities?.setProvider) ids.push('set_provider');
+    if (capabilities?.setModel) ids.push('set_model');
+    if (capabilities?.testConnection) ids.push('test_connection');
+    if (capabilities?.fixUrl) ids.push('fix_url');
+    if (capabilities?.resetUsage) ids.push('reset_usage');
+    if (capabilities?.toggleModifier) ids.push('toggle');
+    if (onWakeAru) ids.push('wake_aru');
+    return ids;
+  }, [capabilities, onWakeAru]);
 
-    switch (action.id) {
-      case 'open_tab': caps.openTab?.(action.arg); break;
-      case 'set_provider': caps.setProvider?.(action.arg); break;
-      case 'set_model': caps.setModel?.(action.arg); break;
-      case 'test_connection': caps.testConnection?.(); break;
-      case 'reset_usage': caps.resetUsage?.(); break;
-      case 'toggle': caps.toggleModifier?.(action.arg); break;
-      case 'open_console': {
-        const url = CONSOLE_URLS[action.arg];
-        if (url) window.open(url, '_blank', 'noopener,noreferrer');
-        break;
+  const executeAction = useCallback((action: TechAction) => {
+    if (action.id === 'wake_aru') {
+      onWakeAru?.();
+    } else if (action.id === 'open_console') {
+      const url = CONSOLE_URLS[action.arg];
+      if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    } else if (capabilities) {
+      switch (action.id) {
+        case 'open_tab': capabilities.openTab?.(action.arg); break;
+        case 'set_provider': capabilities.setProvider?.(action.arg); break;
+        case 'set_model': capabilities.setModel?.(action.arg); break;
+        case 'test_connection': capabilities.testConnection?.(); break;
+        case 'fix_url': capabilities.fixUrl?.(); break;
+        case 'reset_usage': capabilities.resetUsage?.(); break;
+        case 'toggle': capabilities.toggleModifier?.(action.arg); break;
       }
+    } else {
+      return;
     }
 
     const token = `${action.id}:${action.arg}`;
     setRanAction(token);
     if (ranActionTimeoutRef.current) clearTimeout(ranActionTimeoutRef.current);
     ranActionTimeoutRef.current = setTimeout(() => setRanAction(current => (current === token ? null : current)), 2000);
-  }, [capabilities]);
+  }, [capabilities, onWakeAru]);
 
   /** Drop actions this host can't perform so the model can't promise vapour. */
   const supported = useCallback((action: TechAction): boolean => {
@@ -190,12 +243,14 @@ export function SupportTechnician({ ai, modifiers, capabilities, embedded, onWak
       case 'set_provider': return !!caps?.setProvider;
       case 'set_model': return !!caps?.setModel;
       case 'test_connection': return !!caps?.testConnection;
+      case 'fix_url': return !!caps?.fixUrl;
       case 'reset_usage': return !!caps?.resetUsage;
       case 'toggle': return !!caps?.toggleModifier;
+      case 'wake_aru': return !!onWakeAru;
       case 'open_console': return !!CONSOLE_URLS[action.arg];
       default: return false;
     }
-  }, [capabilities]);
+  }, [capabilities, onWakeAru]);
 
   const send = useCallback(async (rawText: string, opts: { replaceLast?: boolean } = {}) => {
     const text = rawText.trim();
@@ -205,36 +260,22 @@ export function SupportTechnician({ ai, modifiers, capabilities, embedded, onWak
 
     // LOCAL INTERCEPTOR: If the user pasted an API key, we hijack the chat locally
     // to prevent the key from being sent to the LLM cloud proxy.
-    const isKeyLike = text.startsWith('gsk_') || text.startsWith('sk-') || text.startsWith('AIza') || text.match(/^[a-zA-Z0-9]{32,}$/);
-    if (isKeyLike && capabilities?.setProvider && !opts.replaceLast) {
+    const { capabilities: liveCapabilities, onWakeAru: liveOnWakeAru, lastTopic: liveLastTopic } = latestRef.current;
+    if (isLikelyApiKey(text) && liveCapabilities?.setProvider && !opts.replaceLast) {
       const replyId = newId();
-      // Mask the key in the transcript
       const withUser: Message[] = [...messagesRef.current, { id: newId(), role: 'user', content: "[[ API KEY ENCRYPTED ]]" }];
-      
+
       setMessages([...withUser, { id: replyId, role: 'assistant', content: '' }]);
       setInput('');
       setIsTyping(true);
       stickToBottom.current = true;
 
-      // Determine provider (naive guess)
-      let providerId = 'groq';
-      let url = PROVIDER_PRESETS.find(p => p.id === 'groq')?.url || 'https://api.groq.com/openai/v1/chat/completions';
-      if (text.startsWith('sk-or')) {
-        url = PROVIDER_PRESETS.find(p => p.id === 'openrouter')?.url || 'https://openrouter.ai/api/v1/chat/completions';
-        providerId = 'openrouter';
-      } else if (text.startsWith('AIza')) {
-        url = PROVIDER_PRESETS.find(p => p.id === 'google')?.url || 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
-        providerId = 'google';
-      } else if (text.startsWith('sk-')) {
-        url = PROVIDER_PRESETS.find(p => p.id === 'openai')?.url || 'https://api.openai.com/v1/chat/completions';
-        providerId = 'openai';
-      }
+      const detected = detectProvider(text);
+      const providerId = detected?.id || 'groq';
+      const fallbackUrl = PROVIDER_PRESETS.find(p => p.id === 'groq')?.url || 'https://api.groq.com/openai/v1';
+      const baseUrl = normalizeBaseUrl(detected?.url || fallbackUrl);
 
-      // Save the key and provider directly, then dispatch storage event
-      saveStoredAIKey(text);
-      capabilities.setProvider(url);
-
-      let responseText = "Got it. I'm slotting this key into the mainframe now...\n\nNeural link established. Aru is waking up.";
+      let responseText = "Got it. Saving and testing this key now...\n\nConnection ready. Aru is active.";
       let isValid = true;
 
       if (text.length < 20) {
@@ -242,18 +283,17 @@ export function SupportTechnician({ ai, modifiers, capabilities, embedded, onWak
         responseText = "That doesn't look like a full key, rookie. API keys are usually 40+ characters. Make sure you copied the whole thing.";
       } else {
         try {
-          const baseUrl = url.replace(/\/chat\/completions$/, '');
-          const res = await fetch(baseUrl + '/models', {
-            headers: { Authorization: 'Bearer ' + text }
+          const res = await fetch(`${baseUrl}/models`, {
+            headers: { Authorization: `Bearer ${text}` },
           });
           if (!res.ok) {
             isValid = false;
             if (res.status === 401 || res.status === 403) {
-              responseText = `That key got rejected, rookie. Either it's expired, you didn't copy the whole thing, or it's been revoked. Go back and generate a fresh one.\n\n[[do:open_console:${providerId}]]`;
+              responseText = `That key got rejected, rookie. Either it's expired, you didn't copy the whole thing, or it's been revoked. Go back and generate a fresh one.${CONSOLE_URLS[providerId] ? `\n\n[[do:open_console:${providerId}]]` : ''}`;
             } else if (res.status === 404) {
-              responseText = "Key connected but the default model isn't available. Head to Settings to pick a different one.\n\n[[do:open_tab:ai]]";
+              responseText = "Key connected but the models endpoint returned 404. Head to Settings to verify your Base URL and model.\n\n[[do:open_tab:ai]]";
             } else {
-              responseText = "Can't reach the provider, rookie. Check your internet connection. If it persists, try a different provider.";
+              responseText = `Provider returned HTTP ${res.status}. Double-check your key or try again.\n\n[[do:open_tab:ai]]`;
             }
           }
         } catch {
@@ -262,8 +302,9 @@ export function SupportTechnician({ ai, modifiers, capabilities, embedded, onWak
         }
       }
 
-      if (!isValid) {
-        saveStoredAIKey('');
+      if (isValid) {
+        liveCapabilities.setProvider(providerId);
+        saveStoredAIKey(text);
       }
 
       let i = 0;
@@ -277,9 +318,9 @@ export function SupportTechnician({ ai, modifiers, capabilities, embedded, onWak
           clearInterval(interval);
           if (typingIntervalRef.current === interval) typingIntervalRef.current = null;
           setIsTyping(false);
-          if (isValid && onWakeAru) {
+          if (isValid && liveOnWakeAru) {
             if (wakeAruTimeoutRef.current) clearTimeout(wakeAruTimeoutRef.current);
-            wakeAruTimeoutRef.current = setTimeout(onWakeAru, 1200);
+            wakeAruTimeoutRef.current = setTimeout(liveOnWakeAru, 1200);
           }
         }
       }, 25);
@@ -308,21 +349,65 @@ export function SupportTechnician({ ai, modifiers, capabilities, embedded, onWak
 
     const { ai: liveAi, modifiers: liveModifiers } = snapshotInputs.current;
     const snapshot = readTechSnapshot(liveAi, liveModifiers);
-    const { text: responseText, topic: newTopic } = offlineRespond(text, snapshot, lastTopic);
-    
-    if (newTopic) {
-      setLastTopic(newTopic);
+    const localResult = offlineRespond(text, snapshot, liveLastTopic);
+
+    if (localResult.topic) {
+      setLastTopic(localResult.topic);
     }
 
-    // Simulate typing character by character
-    let i = 0;
-    // Faster typing speed since it's an offline bot but we still want the effect
-    const CHUNKS = 3; 
-    
-    // We still want a way to stop the feed if they hit clear chat
     const controller = new AbortController();
     abortRef.current = controller;
-    
+
+    // Stream via Cloud BYOK / Chrome Gemini Nano when configured & healthy and
+    // the query warrants deeper reasoning beyond deterministic local rules.
+    if (shouldEscalateToLLM(text, snapshot, localResult)) {
+      let rawStream = '';
+      try {
+        const llmMessages = buildTechnicianMessages(text, baseHistory, snapshot, supportedActionIds);
+        const result = await chatCompletion(llmMessages, {
+          signal: controller.signal,
+          temperature: 0.45,
+          maxTokens: 650,
+          onDelta: (chunk) => {
+            if (controller.signal.aborted) return;
+            rawStream += chunk;
+            const cleaned = stripReasoningTags(rawStream);
+            setMessages(prev => prev.map(m => (m.id === replyId ? { ...m, content: cleaned } : m)));
+          },
+        });
+        if (controller.signal.aborted) return;
+        const finalText = stripReasoningTags(result.text || rawStream).trim() || localResult.text;
+        setMessages(prev => prev.map(m => (m.id === replyId ? { ...m, content: finalText } : m)));
+        if (abortRef.current === controller) abortRef.current = null;
+        setIsTyping(false);
+        inputRef.current?.focus();
+        return;
+      } catch (err) {
+        if (controller.signal.aborted || (err as { name?: string })?.name === 'AbortError') {
+          if (abortRef.current === controller) abortRef.current = null;
+          setIsTyping(false);
+          inputRef.current?.focus();
+          return;
+        }
+        const isAuthFail = err instanceof AIError && (err.status === 401 || err.status === 403);
+        const fallbackNote = isAuthFail
+          ? `\n\n*(Cloud key rejected HTTP ${err.status} — answered locally. Check Smart Engine settings.)*\n[[do:open_tab:ai]] [[do:test_connection:]]`
+          : `\n\n*(Cloud link unavailable — answered via local engine.)*`;
+        const fallbackText = `${localResult.text}${fallbackNote}`;
+        setMessages(prev => prev.map(m => (m.id === replyId ? { ...m, content: fallbackText } : m)));
+        if (abortRef.current === controller) abortRef.current = null;
+        setIsTyping(false);
+        inputRef.current?.focus();
+        return;
+      }
+    }
+
+    const responseText = localResult.text;
+
+    // Simulate typing character by character for instant local replies
+    let i = 0;
+    const CHUNKS = 4;
+
     if (typingIntervalRef.current) clearInterval(typingIntervalRef.current);
     const interval = setInterval(() => {
       if (controller.signal.aborted) {
@@ -330,7 +415,7 @@ export function SupportTechnician({ ai, modifiers, capabilities, embedded, onWak
         if (typingIntervalRef.current === interval) typingIntervalRef.current = null;
         return;
       }
-      
+
       if (i < responseText.length) {
         const chunk = responseText.slice(i, i + CHUNKS);
         setMessages(prev => prev.map(m => (m.id === replyId ? { ...m, content: m.content + chunk } : m)));
@@ -344,7 +429,7 @@ export function SupportTechnician({ ai, modifiers, capabilities, embedded, onWak
       }
     }, 15);
     typingIntervalRef.current = interval;
-  }, [isTyping]);
+  }, [isTyping, supportedActionIds]);
 
   const regenerate = useCallback(() => {
     const lastUser = [...messagesRef.current].reverse().find(m => m.role === 'user');
@@ -365,8 +450,17 @@ export function SupportTechnician({ ai, modifiers, capabilities, embedded, onWak
       typingIntervalRef.current = null;
     }
     setIsTyping(false);
+    setLastTopic(null);
     setMessages([greetingMessage()]);
   }, []);
+
+  useEffect(() => {
+    if (!onClearRegister) return;
+    onClearRegister(clearChat);
+    return () => {
+      onClearRegister(null);
+    };
+  }, [onClearRegister, clearChat]);
 
   const copyMessage = useCallback(async (msg: Message) => {
     try {
@@ -398,7 +492,7 @@ export function SupportTechnician({ ai, modifiers, capabilities, embedded, onWak
                 Dumb Technician
               </h4>
               <p className="text-[10px] text-amber-400/50 uppercase tracking-wider font-mono">
-                TypeNova Cloud Proxy Active
+                Local Diagnostics &amp; Setup Assistant
               </p>
             </div>
           </div>
@@ -529,6 +623,18 @@ export function SupportTechnician({ ai, modifiers, capabilities, embedded, onWak
         <div ref={bottomRef} />
       </div>
 
+      {/* Engine Status Strip */}
+      <div className="px-3 py-1 bg-black/50 border-t border-white/5 flex items-center justify-between gap-2 text-[10px] font-mono shrink-0">
+        <span className={`px-2 py-0.5 rounded border font-bold tracking-wider uppercase ${engineModeBadge.tone}`}>
+          {engineModeBadge.label}
+        </span>
+        <span className="text-zinc-500 truncate">
+          {liveSnapshot.hasKey || liveSnapshot.nativeAiAvailable
+            ? 'Hybrid RAG + Local Diagnostics · prefix /local or /ai'
+            : 'Scored Local NLU · paste an API key anytime'}
+        </span>
+      </div>
+
       {/* Input */}
       <form
         onSubmit={e => {
@@ -538,13 +644,17 @@ export function SupportTechnician({ ai, modifiers, capabilities, embedded, onWak
         className={`bg-zinc-950/80 border-t border-amber-500/20 flex gap-2 shrink-0 ${embedded ? 'p-1' : 'p-3 bg-zinc-900/50'}`}
       >
         <div className={`flex-1 flex items-center bg-black/60 border border-amber-500/30 text-amber-500 focus-within:border-amber-400 focus-within:bg-black/80 transition-all font-mono text-sm ${embedded ? 'rounded-lg px-3 py-1' : 'rounded-xl px-4 py-2'}`}>
-          <span className="opacity-50 select-none mr-2 font-black tracking-widest text-[10px]">root@proxy:~#</span>
+          <span className="opacity-50 select-none mr-2 font-black tracking-widest text-[10px]">tech@local:~#</span>
           <input
             ref={inputRef}
             type="text"
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder={hasAIKey() ? "sudo fix..." : "Paste your API key here, or ask me anything..."}
+            placeholder={
+              liveSnapshot.hasKey || liveSnapshot.nativeAiAvailable
+                ? 'Ask diagnostics, toggle modifiers, or compare modes...'
+                : 'Paste your API key here, or ask me anything...'
+            }
             aria-label="Message the Technician"
             className="flex-1 bg-transparent text-zinc-200 placeholder:text-amber-500/30 focus:outline-none"
           />

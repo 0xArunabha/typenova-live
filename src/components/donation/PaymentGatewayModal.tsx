@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Theme } from '@/data/constants';
-import { supabase } from '@/lib/supabase';
+
 import {
   formatCurrency,
   convertCurrency,
@@ -534,17 +534,6 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
               txHash: paymentId,
               tierId: verifiedTier,
             });
-
-            if (supabase && customMessage) {
-              try {
-                await supabase
-                  .from('patron_contributions')
-                  .update({ message: customMessage })
-                  .eq('razorpay_payment_id', paymentId);
-              } catch {
-                // non-blocking
-              }
-            }
 
             unlockPatronTitlesForTier(verifiedTier);
             if (verification.titleId) {

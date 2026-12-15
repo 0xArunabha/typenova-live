@@ -49,6 +49,7 @@ const MASTER_SNIPPETS = [
   `Quantum entanglement (often colloquially referred to as 'spooky action at a distance') dictates that the state of one particle is inextricably linked to the state of another; this correlation persists, regardless of the physical distance separating the particles in three-dimensional space.`,
   `The juxtaposition of ultra-modern capitalist realism against the rising demand for post-scarcity economic models suggests that the current global-trade (and fiscal) paradigm is rapidly reaching a point of structural obsolescence.`
 ];
+export const MASTER_SENTENCES = MASTER_SNIPPETS;
 
 import { CODE_LANGUAGES, type CodeLanguage, CODE_LIBRARY } from './codeSnippets';
 import { DICTATION_TRACKS, type DictationTrack } from './dictationLibrary';
@@ -212,7 +213,9 @@ export type SoundProfile = typeof SOUND_KEYS[number];
 // ─── SUPABASE ─────────────────────────────────────────────────────────
 export const SUPABASE_URL =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_URL) ||
+  (typeof globalThis !== 'undefined' && (globalThis as any).process?.env?.VITE_SUPABASE_URL) ||
   'https://ikcshjktqmoqakesxzlo.supabase.co';
 export const SUPABASE_ANON_KEY =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_ANON_KEY) ||
+  (typeof globalThis !== 'undefined' && (globalThis as any).process?.env?.VITE_SUPABASE_ANON_KEY) ||
   'sb_publishable_MCITmPmDsVnZwjzVqmvvjQ_68JSO_W4';

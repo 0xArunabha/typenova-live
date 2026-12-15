@@ -2,6 +2,7 @@ import { HISTORY_KEY, HISTORY_CAP, type HistoryEntry } from '@/lib/history';
 import { PB_PREFIX } from '@/lib/personalBests';
 import { getConsentRecord, type ConsentRecord } from '@/lib/consent';
 import {
+  ACADEMY_KEYS,
   readAcademyProgress, writeAcademyProgress,
   mergeAcademyRecords, pickAcademyStreak,
   normalizeRecords, normalizeStreak,
@@ -169,15 +170,29 @@ export function clearLocalProgress(): void {
       if (key?.startsWith(PB_PREFIX)) pbKeys.push(key);
     }
     pbKeys.forEach(k => localStorage.removeItem(k));
+    // Clear all Academy storage keys (current typenova_academy_* prefix)
+    Object.values(ACADEMY_KEYS).forEach(k => localStorage.removeItem(k));
+    // Legacy typezen_ prefix keys (may still exist from older installs)
     localStorage.removeItem('typezen_academy_records');
     localStorage.removeItem('typezen_academy_xp');
     localStorage.removeItem('typezen_academy_streak');
     localStorage.removeItem('typenova_active_title');
+    localStorage.removeItem('typenova_avatar_id');
+    localStorage.removeItem('typenova_banner_id');
     localStorage.removeItem('guestMode');
     localStorage.removeItem('typenova_guest_mode');
     localStorage.removeItem('typenova_pending_guest_score');
     localStorage.removeItem('typenova_history');
     localStorage.removeItem('typenova_daily');
+    // Typenova-prefixed progress keys
+    localStorage.removeItem('typenova_xp');
+    localStorage.removeItem('typenova_tests');
+    localStorage.removeItem('typenova_achievements');
+    localStorage.removeItem('typenova_heatmap');
+    localStorage.removeItem('typenova_quests');
+    localStorage.removeItem('typenova_best_combo');
+    localStorage.removeItem('typenova_races_won');
+    localStorage.removeItem('typenova_word_weakness');
   } catch { /* storage disabled or quota — non-fatal */ }
 }
 

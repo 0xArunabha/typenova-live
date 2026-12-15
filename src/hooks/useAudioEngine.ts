@@ -10,7 +10,7 @@ export const resetActiveVoices = (): void => { activeVoices = 0; };
 
 export const getGlobalAudioContext = (): AudioContext | null => globalAudioCtx;
 
-const getAudioContext = (): { ctx: AudioContext; compressor: DynamicsCompressorNode } | null => {
+export const getAudioContext = (): { ctx: AudioContext; compressor: DynamicsCompressorNode } | null => {
   if (typeof window === 'undefined') return null;
   const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AC) return null;

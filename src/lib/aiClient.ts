@@ -7,6 +7,12 @@
  * callers can't drift apart.
  */
 import { emitHealthSignal } from './healthMonitor';
+import { fingerOf, computeHandBalance, gradeKey, type KeyGrade } from './keyboardErgonomics';
+import { loadHistory } from './history';
+import { readLocalProgress } from './progress';
+import { calculateCPI } from './scoringEngine';
+import { weakestWords, dueWords } from './wordWeakness';
+import { todayKey } from '@/utils/seededRandom';
 
 export interface WindowAI {
 
@@ -53,10 +59,10 @@ export const ARU_PERSONAS: Record<AruPersona, PersonaConfig> = {
   tactical: {
     id: 'tactical',
     name: 'Precision',
-    subtitle: 'Biomechanics & Error Economy',
-    tagline: 'Optimizes finger travel, transition latency, and error clusters.',
+    subtitle: 'Accuracy & Finger Control',
+    tagline: 'Optimizes finger travel, transition speed, and error clusters.',
     badge: 'PRECISION',
-    systemInstruction: 'You are Aru in Precision coaching mode. Analyze keystroke biomechanics with quantitative rigor. Focus on error clusters, finger transitions, weak digraphs, and key return economy. Be concise, direct, and professional.',
+    systemInstruction: 'You are Aru in Precision coaching mode. Analyze typing patterns quantitatively. Focus on error clusters, finger transitions, weak digraphs, and key return control. Be concise, direct, and professional.',
   },
   zen: {
     id: 'zen',
@@ -68,11 +74,11 @@ export const ARU_PERSONAS: Record<AruPersona, PersonaConfig> = {
   },
   cyberpunk: {
     id: 'cyberpunk',
-    name: 'Telemetry',
-    subtitle: 'Quantitative Diagnostics',
-    tagline: 'Deep performance telemetry, latency percentiles, and transition deltas.',
-    badge: 'TELEMETRY',
-    systemInstruction: 'You are Aru in Telemetry diagnostics mode. Deliver technical, data-driven analysis. Analyze stroke latencies, variance percentiles, CPI ratings, and keystroke transition spikes with precision.',
+    name: 'Data',
+    subtitle: 'Speed & Latency Metrics',
+    tagline: 'Deep latency percentiles, variance metrics, and transition deltas.',
+    badge: 'DATA',
+    systemInstruction: 'You are Aru in Data analysis mode. Deliver technical, data-driven feedback. Analyze stroke latencies, variance percentiles, CPI ratings, and keystroke transition spikes with precision.',
   },
   hype: {
     id: 'hype',
@@ -84,6 +90,43 @@ export const ARU_PERSONAS: Record<AruPersona, PersonaConfig> = {
   },
 };
 
+export function normalizeBaseUrl(rawUrl: string): string {
+  const trimmed = (rawUrl || '').trim().replace(/\/+$/, '');
+  return trimmed.replace(/\/(chat\/completions|models)\/?$/i, '').replace(/\/+$/, '');
+}
+
+export function emitAISync(type: string, detail?: Record<string, unknown>): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new Event('storage'));
+  window.dispatchEvent(new CustomEvent('typenova_ai_sync', { detail: { type, ...detail } }));
+}
+
+export interface ParsedAruAction {
+  type: 'drill' | 'settings';
+  param: string;
+}
+
+export function extractAruActions(text: string): { cleanText: string; actions: ParsedAruAction[] } {
+  const actions: ParsedAruAction[] = [];
+  const cleanText = text.replace(/\[\[\s*action\s*:\s*([a-z_]+)\s*(?::\s*([^\]]*?))?\s*\]\]/gi, (_, actionType: string, param: string) => {
+    const normalizedType = actionType.toLowerCase();
+    if (normalizedType === 'drill' || normalizedType === 'settings') {
+      actions.push({ type: normalizedType, param: (param || '').trim() });
+    }
+    return '';
+  }).trim();
+  return { cleanText, actions };
+}
+
+export function stripReasoningTags(raw: string): string {
+  if (!raw) return '';
+  return raw
+    .replace(/<think[\s\S]*?<\/think>/gi, '')
+    .replace(/<thought[\s\S]*?<\/thought>/gi, '')
+    .replace(/<(?:think|thought)[\s\S]*$/gi, '')
+    .trim();
+}
+
 export function getAruPersona(): AruPersona {
   if (typeof window === 'undefined') return 'tactical';
   const p = localStorage.getItem(AI_KEYS.aruPersona) as AruPersona;
@@ -93,7 +136,7 @@ export function getAruPersona(): AruPersona {
 export function setAruPersona(persona: AruPersona): void {
   if (typeof window === 'undefined') return;
   localStorage.setItem(AI_KEYS.aruPersona, persona);
-  window.dispatchEvent(new Event('storage'));
+  emitAISync('persona', { persona });
 }
 
 export function getAruDebriefPolicy(): DebriefPolicy {
@@ -105,7 +148,7 @@ export function getAruDebriefPolicy(): DebriefPolicy {
 export function setAruDebriefPolicy(policy: DebriefPolicy): void {
   if (typeof window === 'undefined') return;
   localStorage.setItem(AI_KEYS.aruDebriefPolicy, policy);
-  window.dispatchEvent(new Event('storage'));
+  emitAISync('debrief_policy', { policy });
 }
 
 export const DEFAULT_BASE_URL = 'https://api.groq.com/openai/v1';
@@ -130,7 +173,7 @@ export interface ProviderPreset {
 export const PROVIDER_PRESETS: ProviderPreset[] = [
   { id: 'groq', label: 'Groq', url: 'https://api.groq.com/openai/v1', model: 'groq/compound-mini', consoleUrl: 'https://console.groq.com/keys', keyPrefix: 'gsk_' },
   { id: 'openrouter', label: 'OpenRouter', url: 'https://openrouter.ai/api/v1', model: 'anthropic/claude-3-haiku', consoleUrl: 'https://openrouter.ai/keys', keyPrefix: 'sk-or-' },
-  { id: 'google', label: 'Google AI Studio', url: 'https://generativelanguage.googleapis.com/v1beta/openai/', model: 'gemini-1.5-flash', consoleUrl: 'https://aistudio.google.com/app/apikey', keyPrefix: 'AIza' },
+  { id: 'google', label: 'Google AI Studio', url: 'https://generativelanguage.googleapis.com/v1beta/openai/', model: 'gemini-2.5-flash', consoleUrl: 'https://aistudio.google.com/app/apikey', keyPrefix: 'AIza' },
   { id: 'kimi', label: 'Kimi', url: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k', consoleUrl: 'https://platform.moonshot.cn/console/api-keys' },
   { id: 'glm', label: 'Zhipu AI', url: 'https://open.bigmodel.cn/api/paas/v4/', model: 'glm-4', consoleUrl: 'https://open.bigmodel.cn/usercenter/apikeys' },
   { id: 'minimax', label: 'Minimax', url: 'https://api.minimax.chat/v1', model: 'minimax-text-01', keyPrefix: 'eyJ' },
@@ -139,15 +182,38 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
 ];
 
 export function providerForUrl(url: string): ProviderPreset | undefined {
-  return PROVIDER_PRESETS.find(p => p.url === url && p.id !== 'custom');
+  const normalized = normalizeBaseUrl(url);
+  if (!normalized) return undefined;
+  return PROVIDER_PRESETS.find(p => p.id !== 'custom' && normalizeBaseUrl(p.url) === normalized);
+}
+
+export function isLikelyApiKey(input: string): boolean {
+  const trimmed = (input || '').trim();
+  if (!trimmed || /\s/.test(trimmed)) return false;
+  if (
+    trimmed.startsWith('gsk_') ||
+    trimmed.startsWith('sk-') ||
+    trimmed.startsWith('AIza') ||
+    trimmed.startsWith('eyJ')
+  ) {
+    return trimmed.length >= 16;
+  }
+  // Zhipu GLM keys use <id>.<secret> or >=32 opaque token chars with no spaces.
+  return /^[a-zA-Z0-9._-]{32,}$/.test(trimmed);
 }
 
 export function detectProvider(key: string): ProviderPreset | undefined {
   const trimmed = key.trim();
+  if (!trimmed || /\s/.test(trimmed)) return undefined;
+  // Prefix-matched providers first so JWT tokens (`eyJ...`, which contain dots)
+  // match Minimax before the dot-based Zhipu GLM heuristic runs.
   for (const preset of PROVIDER_PRESETS) {
     if (preset.keyPrefix && trimmed.startsWith(preset.keyPrefix)) return preset;
   }
   if (trimmed.startsWith('sk-')) return PROVIDER_PRESETS.find(p => p.id === 'openai');
+  if (trimmed.includes('.') && /^[a-zA-Z0-9._-]+$/.test(trimmed)) {
+    return PROVIDER_PRESETS.find(p => p.id === 'glm');
+  }
   return undefined;
 }
 
@@ -186,6 +252,43 @@ export function limitsForModel(model: string): RateLimits {
   return GROQ_LIMITS[model] || FALLBACK_LIMITS;
 }
 
+export interface ModelSpecs {
+  contextWindow: string;
+  maxOutput: string;
+  pricingLabel: string;
+}
+
+export function specsForModel(model: string, providerId: string): ModelSpecs {
+  if (providerId === 'groq' || GROQ_LIMITS[model]) {
+    const is8kLegacy = model === 'llama3-8b-8192' || model === 'llama3-70b-8192';
+    const is32kLegacy = model === 'mixtral-8x7b-32768';
+    return {
+      contextWindow: is8kLegacy ? '8,192 Tokens' : is32kLegacy ? '32,768 Tokens' : '131,072 Tokens',
+      maxOutput: is8kLegacy ? '8,192 Tokens' : '8,192 Tokens',
+      pricingLabel: '$0 Free Tier',
+    };
+  }
+  if (providerId === 'google' || model.includes('gemini')) {
+    return {
+      contextWindow: '1,000,000 Tokens',
+      maxOutput: '8,192 Tokens',
+      pricingLabel: '$0 Free Tier',
+    };
+  }
+  if (providerId === 'openrouter') {
+    return {
+      contextWindow: 'Model-Dependent',
+      maxOutput: 'Model-Dependent',
+      pricingLabel: model.endsWith(':free') ? '$0 Free Tier' : 'OpenRouter Credits',
+    };
+  }
+  return {
+    contextWindow: 'Provider-Defined',
+    maxOutput: 'Provider-Defined',
+    pricingLabel: 'Provider Billing',
+  };
+}
+
 export interface UsageSnapshot {
   totalTokens: number;
   totalRequests: number;
@@ -198,6 +301,10 @@ export interface UsageSnapshot {
 
 export function readUsage(): UsageSnapshot {
   const num = (key: string) => parseInt(localStorage.getItem(key) || '0', 10) || 0;
+  const today = new Date().toDateString();
+  const storedDate = localStorage.getItem(AI_KEYS.usageDate);
+  const isCurrentDay = !storedDate || storedDate === today;
+
   let minuteTokens = 0;
   let minuteRequests = 0;
   try {
@@ -215,11 +322,25 @@ export function readUsage(): UsageSnapshot {
   return {
     totalTokens: num(AI_KEYS.usageTokens),
     totalRequests: num(AI_KEYS.usageRequests),
-    dailyTokens: num(AI_KEYS.dailyTokens),
-    dailyRequests: num(AI_KEYS.dailyRequests),
+    dailyTokens: isCurrentDay ? num(AI_KEYS.dailyTokens) : 0,
+    dailyRequests: isCurrentDay ? num(AI_KEYS.dailyRequests) : 0,
     minuteTokens,
     minuteRequests,
   };
+}
+
+export function resetUsageData(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(AI_KEYS.usageTokens, '0');
+    localStorage.setItem(AI_KEYS.usageRequests, '0');
+    localStorage.setItem(AI_KEYS.dailyTokens, '0');
+    localStorage.setItem(AI_KEYS.dailyRequests, '0');
+    localStorage.setItem(AI_KEYS.usageDate, new Date().toDateString());
+    localStorage.setItem(AI_KEYS.rollingHistory, '[]');
+    window.dispatchEvent(new Event(USAGE_EVENT));
+    emitAISync('usage_reset');
+  } catch { /* ignore */ }
 }
 
 /** Emitted after every call so open UI (Settings → usage) can refresh in-tab.
@@ -260,8 +381,7 @@ export function setKeyPersistence(mode: KeyPersistence): void {
       if (currentKey) localStorage.setItem(AI_KEYS.byokKey, currentKey);
       sessionStorage.removeItem(AI_KEYS.byokKey);
     }
-    window.dispatchEvent(new Event('storage'));
-    window.dispatchEvent(new CustomEvent('typenova_ai_sync', { detail: { type: 'persistence', mode } }));
+    emitAISync('persistence', { mode });
   } catch { /* ignore */ }
 }
 
@@ -290,8 +410,23 @@ export function saveStoredAIKey(key: string): void {
       localStorage.setItem(AI_KEYS.byokKey, trimmed);
       sessionStorage.removeItem(AI_KEYS.byokKey);
     }
-    window.dispatchEvent(new Event('storage'));
-    window.dispatchEvent(new CustomEvent('typenova_ai_sync', { detail: { type: 'key', key: trimmed } }));
+    emitAISync('key', { key: trimmed });
+  } catch { /* ignore */ }
+}
+
+export function saveStoredBaseUrl(url: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(AI_KEYS.byokUrl, url);
+    emitAISync('url', { url });
+  } catch { /* ignore */ }
+}
+
+export function saveStoredModel(model: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(AI_KEYS.byokModel, model);
+    emitAISync('model', { model });
   } catch { /* ignore */ }
 }
 
@@ -305,9 +440,11 @@ export function clearAllAIData(): void {
     localStorage.removeItem(AI_KEYS.usageRequests);
     localStorage.removeItem(AI_KEYS.dailyTokens);
     localStorage.removeItem(AI_KEYS.dailyRequests);
+    localStorage.removeItem(AI_KEYS.usageDate);
     localStorage.removeItem(AI_KEYS.rollingHistory);
-    window.dispatchEvent(new Event('storage'));
-    window.dispatchEvent(new CustomEvent('typenova_ai_sync', { detail: { type: 'clear' } }));
+    localStorage.removeItem('typenova_aru_history');
+    localStorage.removeItem('typenova_tech_history');
+    emitAISync('clear');
   } catch { /* ignore */ }
 }
 
@@ -326,7 +463,7 @@ function getAIConfig(): AIConfig {
 
   return {
     apiKey: getStoredAIKey(),
-    baseUrl: rawUrl.replace(/\/+$/, ''),
+    baseUrl: normalizeBaseUrl(rawUrl),
     model,
   };
 }
@@ -499,16 +636,43 @@ export async function chatCompletion(messages: ChatMessage[], opts: ChatOptions 
 
   // Route to local Gemini Nano if forced, OR if we have no cloud key but native AI exists
   if (opts.forceLocal || (!config.apiKey && hasNativeAI())) {
+    if (opts.signal?.aborted) {
+      throw opts.signal.reason ?? new DOMException('Aborted', 'AbortError');
+    }
     try {
       const winAi = (window as unknown as { ai?: WindowAI }).ai;
       if (!winAi) throw new Error('window.ai not available');
-      
+
+      if (typeof winAi.languageModel.capabilities === 'function') {
+        const caps = await winAi.languageModel.capabilities();
+        if (caps?.available === 'no') throw new Error('Chrome Gemini Nano unavailable');
+      }
+
       const session = await winAi.languageModel.create();
-      // Gemini Nano's prompt() just takes a string. We'll stringify the chat history.
       const promptText = messages.map(m => `${m.role}: ${m.content}`).join('\n') + '\nassistant:';
-      const result = await session.prompt(promptText);
+
+      const promptPromise = session.prompt(promptText);
+      const result = opts.signal
+        ? await new Promise<string>((resolve, reject) => {
+            const onAbort = () => reject(opts.signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+            if (opts.signal!.aborted) return onAbort();
+            opts.signal!.addEventListener('abort', onAbort, { once: true });
+            promptPromise.then(
+              val => {
+                opts.signal?.removeEventListener('abort', onAbort);
+                resolve(val);
+              },
+              err => {
+                opts.signal?.removeEventListener('abort', onAbort);
+                reject(err);
+              },
+            );
+          })
+        : await promptPromise;
+
       return { text: result, finishReason: 'stop' };
     } catch (err) {
+      if (opts.signal?.aborted) throw err;
       console.warn('Native AI failed:', err);
       // Fall through to throw MissingKeyError if there's no key
       if (!config.apiKey && mode === 'byok') throw new MissingKeyError();
@@ -523,11 +687,14 @@ export async function chatCompletion(messages: ChatMessage[], opts: ChatOptions 
   if (mode === 'global') {
     const { supabase } = await import('@/lib/supabase');
     if (!supabase) throw new AIError('Global engine unavailable (Supabase not initialized).');
-    const { SUPABASE_URL, SUPABASE_ANON_KEY } = await import('@/data/constants');
+    const { SUPABASE_URL } = await import('@/data/constants');
     const { data } = await supabase.auth.getSession();
 
-    // Authenticate with Supabase using the user's session JWT, or fallback to Anon Key
-    finalKey = data.session?.access_token || SUPABASE_ANON_KEY;
+    const accessToken = data.session?.access_token;
+    if (!accessToken) {
+      throw new AIError('Sign in required to use the cloud proxy.', 401);
+    }
+    finalKey = accessToken;
     finalUrl = `${SUPABASE_URL}/functions/v1/ai-proxy`;
     // Use the requested model for the Technician
     finalModel = 'llama-3.1-8b-instant';
@@ -552,7 +719,7 @@ export async function chatCompletion(messages: ChatMessage[], opts: ChatOptions 
     timeoutController.abort(new Error('AI request timed out after 30 seconds'));
   }, timeoutMs);
 
-  let effectiveSignal = timeoutController.signal;
+  const effectiveSignal = timeoutController.signal;
   let cleanupSignalListener: (() => void) | undefined;
   if (opts.signal) {
     if (opts.signal.aborted) {
@@ -720,7 +887,7 @@ export function getEngineTierStatus(): EngineTierStatus {
 
   return {
     tier: 'procedural',
-    label: 'Procedural Neural Heuristics',
+    label: 'Local Typing Heuristics',
     providerId: 'local_heuristic',
     model: 'procedural-v2',
     isReady: true,
@@ -729,6 +896,203 @@ export function getEngineTierStatus(): EngineTierStatus {
   };
 }
 
+interface KeyDiagnostic {
+  key: string;
+  errorRate: number;
+  avgMs: number;
+  finger: string;
+  grade: KeyGrade;
+  row: 'number' | 'top' | 'home' | 'bottom' | 'symbol';
+}
+
+interface BiomechanicalProfile {
+  wpm: number;
+  recentWpmDelta: number;
+  accuracy: number;
+  consistency: number;
+  estimatedCpi: number;
+  estimatedGrade: string;
+  streak: number;
+  testsCompleted: number;
+  weakKeys: KeyDiagnostic[];
+  slowestKeys: KeyDiagnostic[];
+  weakestFinger: string;
+  weakestRow: string;
+  handSkewLabel: string;
+  troubleWords: string[];
+  dueReviewWords: string[];
+}
+
+const TOP_ROW_SET = new Set(['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P']);
+const HOME_ROW_SET = new Set(['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';', "'"]);
+const BOTTOM_ROW_SET = new Set(['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/']);
+const NUM_ROW_SET = new Set(['`', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=']);
+
+function classifyKeyRow(upperKey: string): KeyDiagnostic['row'] {
+  if (HOME_ROW_SET.has(upperKey)) return 'home';
+  if (TOP_ROW_SET.has(upperKey)) return 'top';
+  if (BOTTOM_ROW_SET.has(upperKey)) return 'bottom';
+  if (NUM_ROW_SET.has(upperKey)) return 'number';
+  return 'symbol';
+}
+
+const ROW_LABELS: Record<KeyDiagnostic['row'], string> = {
+  home: 'Home Row (ASDF–JKL;)',
+  top: 'Upper Reach Row (QWERTY)',
+  bottom: 'Bottom Curl Row (ZXCVB)',
+  number: 'Number Row (1–0)',
+  symbol: 'Outer Symbol Sector',
+};
+
+function buildBiomechanicalProfile(
+  stats?: { wpm?: number; accuracy?: number; streak?: number; weakKeys?: Array<{ key: string; errorRate?: number }> | string[] }
+): BiomechanicalProfile {
+  try {
+    const progress = readLocalProgress();
+    const history = loadHistory();
+    const recent = history.slice(-5);
+    const baseline = history.slice(-20, -5);
+
+    const recentAvgWpm = recent.length
+      ? Math.round(recent.reduce((s, e) => s + e.wpm, 0) / recent.length)
+      : 0;
+    const baselineAvgWpm = baseline.length
+      ? Math.round(baseline.reduce((s, e) => s + e.wpm, 0) / baseline.length)
+      : recentAvgWpm;
+
+    const recentAvgAcc = recent.length
+      ? Math.round(recent.reduce((s, e) => s + e.acc, 0) / recent.length)
+      : 96;
+    const recentAvgCons = recent.length
+      ? Math.round(recent.reduce((s, e) => s + (e.cons ?? 90), 0) / recent.length)
+      : 88;
+
+    const wpm = stats?.wpm && stats.wpm > 0 ? Math.round(stats.wpm) : (recentAvgWpm || 75);
+    const accuracy = stats?.accuracy && stats.accuracy > 0 ? Math.round(stats.accuracy) : recentAvgAcc;
+    const streak = stats?.streak ?? (progress.daily?.streak || 0);
+
+    const rawHeatmap = (progress.heatmap || {}) as Record<string, { total: number; errors: number; totalMs?: number }>;
+    const heatmapDiagnostics: KeyDiagnostic[] = Object.entries(rawHeatmap)
+      .filter(([k, v]) => v && v.total >= 5 && k !== 'SPACE' && k !== 'ENTER')
+      .map(([k, v]) => {
+        const upper = k.toUpperCase();
+        const errorRate = v.errors / Math.max(1, v.total);
+        const avgMs = v.totalMs && v.totalMs > 0 ? Math.round(v.totalMs / v.total) : 142;
+        const finger = fingerOf(upper).finger;
+        return {
+          key: k.toLowerCase(),
+          errorRate,
+          avgMs,
+          finger,
+          grade: gradeKey(errorRate, avgMs),
+          row: classifyKeyRow(upper),
+        };
+      });
+
+    // Respect explicit caller weakKeys first (ensures deterministic drill tags in tests & live sessions),
+    // enriched with real latency/finger data from the heatmap when available.
+    const byKey = new Map(heatmapDiagnostics.map(d => [d.key, d]));
+    let weakKeys: KeyDiagnostic[] = [];
+
+    if (stats?.weakKeys && stats.weakKeys.length > 0) {
+      weakKeys = stats.weakKeys.slice(0, 4).map(item => {
+        const rawKey = (typeof item === 'string' ? item : item.key).toLowerCase();
+        const passedRate = typeof item === 'string' ? undefined : item.errorRate;
+        const existing = byKey.get(rawKey);
+        const upper = rawKey.toUpperCase();
+        const errorRate = passedRate ?? existing?.errorRate ?? 0.08;
+        const avgMs = existing?.avgMs ?? 155;
+        return {
+          key: rawKey,
+          errorRate,
+          avgMs,
+          finger: existing?.finger ?? fingerOf(upper).finger,
+          grade: gradeKey(errorRate, avgMs),
+          row: classifyKeyRow(upper),
+        };
+      });
+    } else {
+      weakKeys = [...heatmapDiagnostics]
+        .filter(k => k.errorRate > 0)
+        .sort((a, b) => (b.errorRate * 1.5 + b.avgMs / 500) - (a.errorRate * 1.5 + a.avgMs / 500))
+        .slice(0, 4);
+    }
+
+    if (weakKeys.length === 0) {
+      weakKeys = [
+        { key: 'e', errorRate: 0.05, avgMs: 145, finger: 'L-Middle', grade: 'A', row: 'top' },
+        { key: 'r', errorRate: 0.05, avgMs: 152, finger: 'L-Index', grade: 'A', row: 'top' },
+        { key: 't', errorRate: 0.04, avgMs: 160, finger: 'L-Index', grade: 'A', row: 'top' },
+      ];
+    }
+
+    const slowestKeys = [...(heatmapDiagnostics.length > 0 ? heatmapDiagnostics : weakKeys)]
+      .sort((a, b) => b.avgMs - a.avgMs)
+      .slice(0, 3);
+
+    // Compute finger strain index & row bottleneck
+    const fingerStrain: Record<string, number> = {};
+    const rowStrain: Record<KeyDiagnostic['row'], number> = { home: 0, top: 0, bottom: 0, number: 0, symbol: 0 };
+    const sourceDiag = heatmapDiagnostics.length > 0 ? heatmapDiagnostics : weakKeys;
+
+    for (const d of sourceDiag) {
+      const strain = d.errorRate * 100 + Math.max(0, d.avgMs - 120) * 0.22;
+      fingerStrain[d.finger] = (fingerStrain[d.finger] || 0) + strain;
+      rowStrain[d.row] = (rowStrain[d.row] || 0) + strain;
+    }
+
+    const weakestFinger = Object.entries(fingerStrain).sort((a, b) => b[1] - a[1])[0]?.[0] || weakKeys[0].finger;
+    const weakestRowKey = (Object.entries(rowStrain).sort((a, b) => b[1] - a[1])[0]?.[0] || 'top') as KeyDiagnostic['row'];
+
+    const balance = computeHandBalance(rawHeatmap);
+    const handSkewLabel = `${Math.round(balance.left * 100)}% Left / ${Math.round(balance.right * 100)}% Right`;
+
+    const cpiObj = calculateCPI(wpm, accuracy, Math.max(25, progress.bestCombo || 40), recentAvgCons, 120);
+
+    return {
+      wpm,
+      recentWpmDelta: recentAvgWpm - baselineAvgWpm,
+      accuracy,
+      consistency: recentAvgCons,
+      estimatedCpi: cpiObj.cpi,
+      estimatedGrade: cpiObj.grade,
+      streak,
+      testsCompleted: progress.tests || history.length,
+      weakKeys,
+      slowestKeys,
+      weakestFinger,
+      weakestRow: ROW_LABELS[weakestRowKey],
+      handSkewLabel,
+      troubleWords: weakestWords(progress.wordWeakness, 4),
+      dueReviewWords: dueWords(progress.wordWeakness, todayKey()).slice(0, 4),
+    };
+  } catch {
+    return {
+      wpm: stats?.wpm ? Math.round(stats.wpm) : 75,
+      recentWpmDelta: 0,
+      accuracy: stats?.accuracy ? Math.round(stats.accuracy) : 96,
+      consistency: 88,
+      estimatedCpi: 78,
+      estimatedGrade: 'A',
+      streak: stats?.streak ?? 0,
+      testsCompleted: 0,
+      weakKeys: [
+        { key: 'e', errorRate: 0.05, avgMs: 145, finger: 'L-Middle', grade: 'A', row: 'top' },
+        { key: 'r', errorRate: 0.05, avgMs: 152, finger: 'L-Index', grade: 'A', row: 'top' },
+        { key: 't', errorRate: 0.04, avgMs: 160, finger: 'L-Index', grade: 'A', row: 'top' },
+      ],
+      slowestKeys: [],
+      weakestFinger: 'L-Index',
+      weakestRow: 'Upper Reach Row (QWERTY)',
+      handSkewLabel: '50% Left / 50% Right',
+      troubleWords: [],
+      dueReviewWords: [],
+    };
+  }
+}
+
+let proceduralTurnCounter = 0;
+
 export function generateProceduralCoachResponse(
   userQuery: string,
   stats?: { wpm?: number; accuracy?: number; streak?: number; weakKeys?: Array<{ key: string; errorRate?: number }> | string[] },
@@ -736,98 +1100,112 @@ export function generateProceduralCoachResponse(
 ): string {
   const persona = ARU_PERSONAS[personaId] || ARU_PERSONAS.tactical;
   const lower = userQuery.toLowerCase().trim();
+  const bio = buildBiomechanicalProfile(stats);
+  const turn = proceduralTurnCounter++;
 
-  // Extract weak keys
-  let keysList: string[] = ['e', 'r', 't'];
-  if (stats?.weakKeys && stats.weakKeys.length > 0) {
-    if (typeof stats.weakKeys[0] === 'string') {
-      keysList = (stats.weakKeys as string[]).slice(0, 4);
-    } else {
-      keysList = (stats.weakKeys as Array<{ key: string }>).map(k => k.key).slice(0, 4);
-    }
-  }
-  const formattedKeys = keysList.map(k => `[${k.toUpperCase()}]`).join(', ');
+  const keysList = bio.weakKeys.map(k => k.key);
+  const formattedKeys = bio.weakKeys
+    .map(k => `[${k.key.toUpperCase()}] (${Math.round(k.errorRate * 100)}% err, ~${k.avgMs}ms)`)
+    .join(', ');
+  const compactKeys = keysList.map(k => `[${k.toUpperCase()}]`).join(', ');
   const drillArg = keysList.join(',');
+  const trendStr = bio.recentWpmDelta > 2
+    ? `+${bio.recentWpmDelta} WPM above your baseline`
+    : bio.recentWpmDelta < -2
+    ? `${bio.recentWpmDelta} WPM below your baseline`
+    : 'holding steady at your baseline';
 
-  // Intent 0: Calibration / Ping Test
-  if (lower.includes('calibrated') || lower.includes('online') || lower.includes('ping') || lower.includes('say "aru neural core')) {
-    return 'Aru Neural Core is calibrated and online!';
+  // Intent 0: Connectivity / Ping Test
+  if (lower.includes('calibrated') || lower.includes('online') || lower.includes('ping') || lower.includes('aru ai is')) {
+    return 'Aru AI is online and ready!';
   }
 
-  // Intent 1: Practice / Drill / What to train
-  if (lower.includes('practice') || lower.includes('drill') || lower.includes('weak') || lower.includes('what should i') || lower.includes('next') || lower.includes('train')) {
+  // Intent 1: Finger / Hand / Row / Ergonomics / Fatigue
+  if (/\b(finger|fingers|pinky|ring|index|thumb|hand|hands|wrist|ergonomic|posture|fatigue|strain|row|reach)\b/.test(lower)) {
+    return `Typing metrics show your highest error and latency load is on **${bio.weakestFinger}** across the **${bio.weakestRow}** (hand workload: **${bio.handSkewLabel}**). Primary trouble keys are ${formattedKeys}. Keep your wrists floating level rather than anchored to the desk so your ${bio.weakestFinger} pivots from the knuckle, then run this isolation set:\n\n[[action:drill:${drillArg}]]`;
+  }
+
+  // Intent 2: Leitner Word Weakness / Vocabulary / Spaced Repetition
+  if (/\b(word|words|vocabulary|leitner|review|due|sequence|fumble|syllable)\b/.test(lower)) {
+    const wordsToCite = bio.dueReviewWords.length > 0 ? bio.dueReviewWords : bio.troubleWords;
+    if (wordsToCite.length > 0) {
+      return `Your Leitner word-weakness map has flagged **${wordsToCite.join(', ')}** as motor-sequence bottlenecks (${bio.dueReviewWords.length} due for review today). Whole-word fumbles happen when one finger fires early in a digraph—type those words at 85% speed with uniform rhythm, or drill their core transition keys now:\n\n[[action:drill:${drillArg}]]`;
+    }
+    return `Your Leitner word-weakness queue is currently clear! Complete a few more standard runs so I can track which multi-letter word sequences cause stumbles. In the meantime, sharpen your top key transitions on ${compactKeys}:\n\n[[action:drill:${drillArg}]]`;
+  }
+
+  // Intent 3: Rhythm / Consistency / IKI / Cadence / Fluidity
+  if (/\b(rhythm|cadence|consistency|iki|interval|fluidity|hesitation|pause|metronome|flow|stutter|variance)\b/.test(lower)) {
+    const slowestLabel = bio.slowestKeys.length > 0
+      ? bio.slowestKeys.map(k => `[${k.key.toUpperCase()}] (~${k.avgMs}ms)`).join(', ')
+      : compactKeys;
+    return `Your rhythm consistency is averaging **${bio.consistency}%** at **${bio.wpm} WPM**. Inter-keystroke interval (IKI) spikes are steepest on ${slowestLabel}. Sustained WPM comes from compressing your slowest 10% transitions rather than mashing easy words—slow your burst peaks by 5% and keep an even metronome beat across this drill:\n\n[[action:drill:${drillArg}]]`;
+  }
+
+  // Intent 4: Accuracy / Mistakes / Typos / Backspace Tax
+  if (/\b(accuracy|mistake|mistakes|error|errors|typo|typos|backspace|sloppy|miss|precision)\b/.test(lower)) {
+    return `Session precision is at **${bio.accuracy}%** with primary slip clusters on ${formattedKeys} (driven by **${bio.weakestFinger}**). Every uncorrected or backspaced typo costs ~3x the time of a slightly slower, clean keystroke. Drop your target pace to ${Math.max(30, bio.wpm - 8)} WPM, read 2 words ahead of your caret, and clean up these exact keys:\n\n[[action:drill:${drillArg}]]`;
+  }
+
+  // Intent 5: Practice / Drill / Weak Keys / What to train next
+  if (/\b(practice|drill|weak|what should i|next|train|improve|focus|recommend)\b/.test(lower)) {
+    const wordNote = bio.troubleWords.length > 0
+      ? ` Trouble words in your Leitner log include **${bio.troubleWords.slice(0, 3).join(', ')}**.`
+      : '';
     if (persona.id === 'zen') {
-      return `Inter-keystroke intervals show timing variance around ${formattedKeys}. Maintain a steady metronome rhythm and let transitions execute without force:\n\n[[action:drill:${drillArg}]]\n\nFocus on uniform stroke intervals. Speed stabilizes when pacing variance flattens.`;
+      return `Inter-keystroke intervals (${bio.wpm} WPM, ${bio.consistency}% consistency) show timing variance around ${formattedKeys} on **${bio.weakestFinger}**.${wordNote} Maintain a relaxed metronome rhythm and let transitions execute without force:\n\n[[action:drill:${drillArg}]]\n\nSpeed stabilizes when pacing variance flattens.`;
     }
     if (persona.id === 'cyberpunk') {
-      return `Diagnostic trace: transition latency spikes across key sector ${formattedKeys} (+42ms over baseline). Targeted drill recommended to flatten variance:\n\n[[action:drill:${drillArg}]]\n\nTarget these key transitions to compress your 95th percentile stroke latency.`;
+      return `Stats trace (${bio.wpm} WPM, ${trendStr}, CPI ~${bio.estimatedCpi}): transition latency spikes across ${formattedKeys} on **${bio.weakestFinger}** (${bio.weakestRow}).${wordNote} Start targeted drill:\n\n[[action:drill:${drillArg}]]`;
     }
     if (persona.id === 'hype') {
-      return `Burst velocity drops during transitions involving ${formattedKeys}. Attack these key combinations with high-frequency sprint sets:\n\n[[action:drill:${drillArg}]]\n\nIsolate these keys to raise your overall throughput ceiling.`;
+      return `Clocking **${bio.wpm} WPM** (${trendStr})! Burst velocity drops during transitions involving ${formattedKeys} on **${bio.weakestFinger}**.${wordNote} Attack these key combinations with high-frequency sprint sets:\n\n[[action:drill:${drillArg}]]`;
     }
-    return `Biomechanics analysis complete. Keystroke transition latency is highest on ${formattedKeys}. Recommended training protocol:\n\n[[action:drill:${drillArg}]]\n\nMaintain uniform finger arch and prioritize clean return to the home row over raw speed.`;
+    return `Run analysis complete (${bio.wpm} WPM | ${bio.accuracy}% acc | Grade ${bio.estimatedGrade}). Key transition delays are highest on ${formattedKeys} via **${bio.weakestFinger}**.${wordNote} Recommended practice drill:\n\n[[action:drill:${drillArg}]]\n\nPrioritize clean return to the home row over raw speed.`;
   }
 
-  // Intent 2: Stop looking at keyboard / touch typing
-  if (lower.includes('look') || lower.includes('keyboard') || lower.includes('screen') || lower.includes('blind') || lower.includes('touch typing')) {
-    if (persona.id === 'zen') {
-      return `Keep your visual focus resting steadily on the text stream ahead. Your hands will index their positions naturally when you trust your established spatial layout.`;
-    }
+  // Intent 6: Stop looking at keyboard / Touch Typing / Blind Mode
+  if (/\b(look|looking|keyboard|screen|blind|sight|glance|touch typing|home row)\b/.test(lower)) {
     if (persona.id === 'cyberpunk') {
-      return `Visual scanning creates an unnecessary 250ms optical context switch latency. Index position strictly via the tactile homing ridges on F and J.`;
+      return `Visual scanning creates a ~250ms optical context-switch latency penalty. Index hand position strictly via the tactile homing ridges on **F** and **J**, enable **Blind Mode** on the arena bar, and train **${bio.weakestFinger}** to locate ${compactKeys} by proprioception:\n\n[[action:drill:${drillArg}]]`;
     }
-    if (persona.id === 'hype') {
-      return `Glancing down immediately stalls burst momentum. Keep your eyes locked on the word buffer ahead and drive through errors without breaking pace.`;
-    }
-    return `To stop glancing at the keyboard, anchor your index fingers to the physical tactile nubs on **F** and **J**. Train yourself to read 2 to 3 words ahead of your active cursor. When a mistake occurs, do not look down—re-orient using the home row bumps.`;
+    return `To stop glancing at the keyboard, anchor your index fingers on the physical tactile ridges of **F** and **J** and keep your eyes 2 words ahead of the active caret. Enable **Blind Mode** or **Fog of War** for 5-minute sessions so **${bio.weakestFinger}** learns the exact reach to ${compactKeys}:\n\n[[action:drill:${drillArg}]]`;
   }
 
-  // Intent 3: Hardware / Mechanical Keyboards / Switches
-  if (lower.includes('switch') || lower.includes('mechanical') || lower.includes('board') || lower.includes('linear') || lower.includes('tactile')) {
-    if (persona.id === 'cyberpunk') {
-      return `For minimum actuation latency and consistent stroke reset, smooth linear switches (45g–55g spring weight) offer the cleanest return curve for rapid multi-finger alternation.`;
-    }
-    return `For speed typing, light linear switches (45g–50g actuation, like Gateron Yellow or Cherry Reds) minimize finger fatigue during extended sessions. If you suffer from frequent accidental presses, subtle tactiles (like Boba U4T or Cherry Brown) provide physical confirmation of actuation.`;
+  // Intent 7: Hardware / Mechanical Keyboards / Switches / WebHID Polling
+  if (/\b(switch|switches|mechanical|board|linear|tactile|clicky|polling|webhid|debounce|chatter|hz)\b/.test(lower)) {
+    return `For high-speed touch typing, light linear switches (45g–50g actuation) minimize **${bio.weakestFinger}** fatigue during extended sessions, whereas subtle tactile switches help prevent accidental actuations if your accuracy (${bio.accuracy}%) dips below 95%. You can measure your keyboard's live USB polling rate (125Hz–8000Hz), jitter, and switch contact chatter in TypeNova's **WebHID Hardware Benchmark**.`;
   }
 
-  // Intent 4: Speed / Cadence / WPM Plateaus
-  if (lower.includes('speed') || lower.includes('fast') || lower.includes('plateau') || lower.includes('wpm') || lower.includes('burst')) {
-    const wpm = stats?.wpm ? Math.round(stats.wpm) : 75;
-    if (persona.id === 'tactical') {
-      return `Current baseline is calibrated around ${wpm} WPM. Breaking plateaus requires separating speed sprints from accuracy drills. Spend 5 minutes typing at 99%+ accuracy at 80% speed to rebuild rhythm, then execute 15-second max burst sprints.`;
-    }
-    if (persona.id === 'zen') {
-      return `At ${wpm} WPM, rushing creates physical tension that disrupts timing. Reduce speed slightly, focus on consistent metronome cadence across words, and higher speed will follow naturally.`;
-    }
-    if (persona.id === 'hype') {
-      return `Operating at ${wpm} WPM. To push past your ceiling, run high-intensity 15-second burst sprints on familiar vocabulary to train faster finger release reflexes.`;
-    }
-    return `To break past ${wpm} WPM, focus on predictive eye tracking: always read 2–3 words ahead so your fingers never wait on cognitive recognition.`;
+  // Intent 8: Speed / Cadence / WPM Plateaus / Burst Sprints
+  if (/\b(speed|fast|faster|plateau|wpm|burst|slow|stuck|ceiling)\b/.test(lower)) {
+    const precisionPace = Math.max(30, Math.round(bio.wpm * 0.85));
+    const sprintPace = Math.round(bio.wpm * 1.15);
+    return `Your current baseline is **${bio.wpm} WPM** (${trendStr}) at **${bio.consistency}%** consistency. Breaking a plateau requires separating accuracy control from focused speed sprints:\n1. **Consolidation (5 mins):** Type at **${precisionPace} WPM** holding 99%+ accuracy to eliminate hesitation on ${compactKeys}.\n2. **Over-Speed Burst (15s Timed):** Push to **${sprintPace} WPM** reading 2–3 words ahead so your fingers never wait on visual decoding.\n\n[[action:drill:${drillArg}]]`;
   }
 
-  // Intent 5: Settings / AI key / Configuration
-  if (lower.includes('key') || lower.includes('api') || lower.includes('groq') || lower.includes('model') || lower.includes('settings')) {
-    return `You can switch coaching personas, test live inference latency, or paste a free Groq or OpenRouter key in Settings → Smart Engine:\n\n[[action:settings:ai]]`;
+  // Intent 9: CPI / Grades / Scoring / XP Progression
+  if (/\b(cpi|grade|grades|score|scoring|s\+|xp|level|rank|accolade)\b/.test(lower)) {
+    return `Your current profile projects a **CPI of ~${bio.estimatedCpi} (Grade ${bio.estimatedGrade})** at **${bio.wpm} WPM** and **${bio.accuracy}%** accuracy. Because CPI weights speed by \`(Accuracy / 100)²\` and adds a +20 to +35 bonus at ≥98% accuracy, raising precision on ${compactKeys} boosts your CPI and XP multiplier faster than raw speed alone:\n\n[[action:drill:${drillArg}]]`;
   }
 
-  // Fallback: General coaching response incorporating live telemetry
-  const currentWpm = stats?.wpm ? Math.round(stats.wpm) : 80;
-  const currentAcc = stats?.accuracy ? Math.round(stats.accuracy) : 96;
-  const streak = stats?.streak ?? 0;
+  // Intent 10: Settings / AI Key / Configuration
+  if (/\b(key|api|groq|openrouter|gemini|model|settings|byok|cloud)\b/.test(lower)) {
+    return `You can switch coaching personas, test live inference latency, or connect a free Groq, OpenRouter, or Google AI Studio key in **Settings → Smart Engine**:\n\n[[action:settings:ai]]`;
+  }
 
-  if (persona.id === 'zen') {
-    return `Telemetry snapshot: ${currentWpm} WPM at ${currentAcc}% accuracy. Your cadence is centered. Focus on soft fingertip releases on ${formattedKeys}. To run targeted practice, tap below:\n\n[[action:drill:${drillArg}]]`;
-  }
-  if (persona.id === 'cyberpunk') {
-    return `Neural link active: clock speed ${currentWpm} WPM | accuracy ${currentAcc}% | streak buffer ${streak}. Subroutine recommendation for ${formattedKeys}:\n\n[[action:drill:${drillArg}]]\n\n*Note: Running in Tier 3 Local Procedural Mode.*`;
-  }
-  if (persona.id === 'hype') {
-    return `Locked in at ${currentWpm} WPM and ${currentAcc}% precision! Let's eliminate all remaining friction on ${formattedKeys} right now:\n\n[[action:drill:${drillArg}]]`;
-  }
-  const tip = (!hasAIKey() && !hasNativeAI())
+  // Fallback: Rotating, persona-aware, data-backed coaching
+  const variants = [
+    `Baseline metrics logged at **${bio.wpm} WPM** (${trendStr}) with **${bio.accuracy}%** accuracy and **${bio.consistency}%** rhythm consistency. Your main bottleneck is ${formattedKeys} on **${bio.weakestFinger}** (${bio.weakestRow}). Isolate those transitions below:\n\n[[action:drill:${drillArg}]]`,
+    `Finger load summary: hand balance is **${bio.handSkewLabel}**, with **${bio.weakestFinger}** showing the steepest latency spikes on ${compactKeys}.${bio.troubleWords.length ? ` Watch your letter ordering on **${bio.troubleWords.slice(0, 2).join(', ')}**.` : ''} Launch a focused drill:\n\n[[action:drill:${drillArg}]]`,
+    `Session profile: **${bio.wpm} WPM** baseline (projected **CPI ~${bio.estimatedCpi}, Grade ${bio.estimatedGrade}**) with a **${bio.streak}-day** streak. Smoothing transitions on ${formattedKeys} is your fastest path to the next tier:\n\n[[action:drill:${drillArg}]]`,
+  ];
+
+  const tip = (!hasAIKey() && !hasNativeAI() && turn % 2 === 0)
     ? '\n\n*Tip: Connect a free Groq API key in Settings → Smart Engine for unrestricted generative AI coaching.*'
     : '';
-  return `Telemetry calibrated at ${currentWpm} WPM with ${currentAcc}% precision. To elevate your motor memory, focus on transition timing on ${formattedKeys}:\n\n[[action:drill:${drillArg}]]${tip}`;
+
+  return `${variants[turn % variants.length]}${tip}`;
 }
 
 export interface RaceTelemetry {
@@ -848,25 +1226,42 @@ export function getProceduralDebriefInsight(
 ): string {
   const wpm = Math.round(telemetry.wpm);
   const acc = Math.round(telemetry.accuracy);
+  const cons = Math.round(telemetry.consistency ?? 88);
+  const burst = telemetry.burstWpm ? Math.round(telemetry.burstWpm) : wpm + 14;
   const keysStr = weakKeys.length > 0 ? weakKeys.map(k => k.toUpperCase()).join(', ') : 'home row';
+  const primaryFinger = weakKeys[0] ? fingerOf(weakKeys[0].toUpperCase()).finger : 'index';
 
+  // Regime 1: Precision breakdown (<92% accuracy)
+  if (acc < 92) {
+    return `Accuracy dipped to ${acc}% at ${wpm} WPM—slip clusters on [${keysStr}] (${primaryFinger}) triggered backspace drag; trim raw pace by 8% to lock in clean strikes.`;
+  }
+
+  // Regime 2: High burst ceiling but spiky rhythm consistency (<78% cons or >=28 WPM burst gap)
+  if (cons < 78 || burst - wpm >= 28) {
+    return `Peak burst hit ${burst} WPM but cadence variance (${cons}% consistency) cost ${Math.max(8, burst - wpm)} WPM across [${keysStr}]—keep a 2-word look-ahead to smooth out mid-run pauses.`;
+  }
+
+  // Regime 3: Apex S+/S execution (>=98% acc and >=90 WPM)
+  if (acc >= 98 && wpm >= 90) {
+    return `Apex ${wpm} WPM execution at ${acc}% precision (${cons}% consistency)—shave the last micro-delays off [${keysStr}] (${primaryFinger}) to push your ${burst} WPM burst ceiling even higher.`;
+  }
+
+  // Regime 4: Ultra-clean accuracy (>=97%) with room to push velocity (<75 WPM)
+  if (acc >= 97 && wpm < 75) {
+    return `Rock-solid ${acc}% precision at ${wpm} WPM—your ${primaryFinger} control is dialed in, so push raw sprint tempo by +10% across [${keysStr}] to convert accuracy into velocity.`;
+  }
+
+  // Regime 5: Persona-tailored standard debriefs
   if (persona.id === 'zen') {
-    return acc >= 96
-      ? `Centered flow at ${wpm} WPM with ${acc}% precision. Maintain relaxed metronome cadence across ${keysStr}.`
-      : `Cadence variance observed on ${keysStr}. Soften finger pressure and let rhythm steady before accelerating.`;
+    return `Centered ${wpm} WPM flow (${acc}% precision, ${cons}% consistency); soften ${primaryFinger} key releases across [${keysStr}] to sustain effortless metronome cadence.`;
   }
   if (persona.id === 'cyberpunk') {
-    return `Telemetry clocked at ${wpm} WPM | ${acc}% precision. Keystroke latency delta spikes localized to [${keysStr}].`;
+    return `Run clocked at ${wpm} WPM (burst ${burst} WPM, CPI ${telemetry.cpi ?? 'standard'}) | ${acc}% precision; tighten ${primaryFinger} speed on [${keysStr}].`;
   }
   if (persona.id === 'hype') {
-    return acc >= 95
-      ? `Blazing run at ${wpm} WPM! Attack [${keysStr}] on your next sprint to smash your speed ceiling!`
-      : `High-velocity burst logged at ${wpm} WPM! Lock in on [${keysStr}] to turn speed into flawless accuracy!`;
+    return `Blazing ${wpm} WPM run (${burst} WPM peak, ${acc}% precision)! Attack [${keysStr}] on your ${primaryFinger} next sprint to push your speed ceiling!`;
   }
-  // tactical / precision
-  return acc >= 96
-    ? `Strong biomechanical control at ${wpm} WPM. Transition friction observed on [${keysStr}] — prioritize finger return economy.`
-    : `Motor memory slip detected on [${keysStr}]. Focus on anchor finger positioning to stabilize accuracy above 96%.`;
+  return `Solid finger control at ${wpm} WPM (${acc}% accuracy, ${cons}% consistency); tighten ${primaryFinger} transitions on [${keysStr}] to close the ${Math.max(5, burst - wpm)} WPM gap to your burst peak.`;
 }
 
 export async function generateAruDebrief(
@@ -896,9 +1291,7 @@ Constraint: Output strictly ONE direct advice sentence under 25 words. No thinki
       );
 
       // Strip reasoning/thinking tags (e.g. <think>...</think>, <thought>...</thought>)
-      let clean = text
-        .replace(/<think[\s\S]*?<\/think>/gi, '')
-        .replace(/<thought[\s\S]*?<\/thought>/gi, '')
+      let clean = stripReasoningTags(text)
         .replace(/^["'`]|["'`]$/g, '')
         .trim();
 

@@ -262,7 +262,7 @@ export const useTypingEngine = () => {
     isFinishingRef.current = true;
     setEndTime(finalTimestamp);
     setPhase('FINISHED');
-    const statsInput = finalInput !== null ? finalInput : input;
+    const statsInput = finalInput !== null ? finalInput : inputRef.current;
     const finalStats = calculateStats(statsInput, finalTimestamp - effectiveStart, timePenalty, effectiveStart, true);
     setLiveStats({
       wpm: finalStats.currentWpm,
@@ -277,7 +277,7 @@ export const useTypingEngine = () => {
       ikiMetrics: finalStats.ikiMetrics,
       shadowMetrics: finalStats.shadowMetrics,
     });
-  }, [calculateStats, input, startTime, timePenalty]);
+  }, [calculateStats, startTime, timePenalty]);
 
   // STABLE wrapper: App's keydown listener is registered once (empty deps) and
   // would otherwise capture the FIRST render's finishTest — whose closure has

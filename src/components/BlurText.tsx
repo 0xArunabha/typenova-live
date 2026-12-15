@@ -70,6 +70,7 @@ export const BlurText = React.memo(({
           key={index}
           variants={itemVariants}
           className="inline-block transition-transform will-change-[transform,filter,opacity]"
+          data-text-obstacle={elem.trim() ? "true" : undefined}
         >
           {elem === ' ' ? '\u00A0' : elem}
           {animateBy === 'words' && index < elements.length - 1 && '\u00A0'}

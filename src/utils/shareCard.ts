@@ -717,7 +717,7 @@ async function renderResultCard(data: ShareCardData): Promise<Blob> {
   ctx.fillStyle = 'rgba(255, 255, 255, 0.40)';
   ctx.fillText(`TYPENOVA // PERFORMANCE DOSSIER · ${new Date().toLocaleDateString()}`, 64, footY + 24);
 
-  const rightFoot = `${data.accuracy >= 98 ? 'FLAWLESS EXECUTION' : 'HIGH FIDELITY TELEMETRY'} · ARCHIVE v3.2`;
+  const rightFoot = `${data.accuracy >= 98 ? 'FLAWLESS EXECUTION' : 'VERIFIED SESSION REPORT'} · ARCHIVE v3.2`;
   const rfW = ctx.measureText(rightFoot).width;
   ctx.fillStyle = `rgba(${primaryRgb}, 0.85)`;
   ctx.fillText(rightFoot, W - 64 - rfW, footY + 24);

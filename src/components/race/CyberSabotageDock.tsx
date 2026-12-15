@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, memo } from 'react';
+import React, { useEffect, useMemo, useState, memo } from 'react';
 import {
   CloudFog,
   Type,
@@ -39,19 +39,31 @@ export const CyberSabotageDock = memo(function CyberSabotageDock({
   playSfx,
 }: CyberSabotageDockProps) {
   const glowPrimary = theme?.glowPrimary || '34, 211, 238';
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (activeHexes.length === 0) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 100);
+    return () => clearInterval(id);
+  }, [activeHexes.length]);
 
   // Hotkey listener (Alt+1..4 and F1..F4)
   useEffect(() => {
     if (disabled) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Hotkey combinations: Alt+1..4 or F1..F4
+      const active = document.activeElement as HTMLElement | null;
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)) {
+        return;
+      }
+      // Hotkey combinations: Alt+1..4 (via code or key for macOS Option parity) or F1..F4
       let targetHex: HexType | null = null;
       if (e.altKey) {
-        if (e.key === '1') targetHex = 'glitch_fog';
-        else if (e.key === '2') targetHex = 'capitals_curse';
-        else if (e.key === '3') targetHex = 'caret_inversion';
-        else if (e.key === '4') targetHex = 'cleanse_shield';
+        if (e.code === 'Digit1' || e.key === '1') targetHex = 'glitch_fog';
+        else if (e.code === 'Digit2' || e.key === '2') targetHex = 'capitals_curse';
+        else if (e.code === 'Digit3' || e.key === '3') targetHex = 'caret_inversion';
+        else if (e.code === 'Digit4' || e.key === '4') targetHex = 'cleanse_shield';
       } else if (e.key === 'F1') {
         targetHex = 'glitch_fog';
       } else if (e.key === 'F2') {
@@ -181,7 +193,7 @@ export const CyberSabotageDock = memo(function CyberSabotageDock({
                       {ability.name}
                     </span>
                     <span
-                      className="text-[8px] font-mono px-1 py-0.2 rounded border bg-black/40 text-zinc-400 border-white/10"
+                      className="text-[8px] font-mono px-1 py-0.5 rounded border bg-black/40 text-zinc-400 border-white/10"
                     >
                       {ability.hotkeyLabel}
                     </span>
@@ -203,10 +215,7 @@ export const CyberSabotageDock = memo(function CyberSabotageDock({
         <div className="flex items-center gap-2 flex-wrap px-1">
           {activeHexes.map((hex) => {
             const def = HEX_ABILITY_LIST.find((a) => a.id === hex.hexType);
-            const remainingSec = Math.max(
-              0,
-              ((hex.expiresAt - Date.now()) / 1000).toFixed(1) as unknown as number
-            );
+            const remainingSec = Math.max(0, (hex.expiresAt - now) / 1000).toFixed(1);
             const isDefense = hex.hexType === 'cleanse_shield';
             const Icon = HEX_ICONS[hex.hexType] || Radio;
 

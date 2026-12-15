@@ -1,5 +1,5 @@
 import type { Theme } from '@/data/constants';
-import { makeTheme } from '@/data/constants';
+import { makeTheme, rgbMap } from '@/data/constants';
 
 // Basic HSL interface
 interface HSL { h: number; s: number; l: number; }
@@ -22,6 +22,67 @@ function rgbToHsl(r: number, g: number, b: number): HSL {
   return { h, s, l };
 }
 
+export function hslToRgb(h: number, s: number, l: number): RGB {
+  let r: number, g: number, b: number;
+  if (s === 0) {
+    r = g = b = l;
+  } else {
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    const hueToRgb = (t: number) => {
+      if (t < 0) t += 1;
+      if (t > 1) t -= 1;
+      if (t < 1 / 6) return p + (q - p) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+      return p;
+    };
+    r = hueToRgb(h + 1 / 3);
+    g = hueToRgb(h);
+    b = hueToRgb(h - 1 / 3);
+  }
+  return {
+    r: Math.round(r * 255),
+    g: Math.round(g * 255),
+    b: Math.round(b * 255),
+  };
+}
+
+/**
+ * Calibrates an extracted HSL color so that it guarantees high WCAG contrast,
+ * vibrant cybernetic saturation, and crystal-clear readability when used for text,
+ * glows, and active controls on dark/black glass UI.
+ *
+ * Blue/indigo hues have low relative luminance (only ~0.0722), so dark/navy blue
+ * pixels from wallpapers look muddy and unreadable on dark backgrounds.
+ * We boost blue lightness to 0.66–0.72 (radiant electric azure/sky blue).
+ */
+export function calibrateGlowRgb(hsl: HSL): RGB {
+  const hDeg = hsl.h * 360;
+  // Ensure vibrant saturation (0.80 - 0.95) for neon cyberpunk glow
+  const s = Math.min(1, Math.max(hsl.s, 0.85));
+
+  let targetL = hsl.l;
+  if (hDeg >= 200 && hDeg <= 265) {
+    // Blue / indigo / deep sky: must be at least 0.66 lightness to be vibrant and readable on dark UI
+    targetL = Math.max(targetL, 0.66);
+  } else if (hDeg > 265 && hDeg <= 300) {
+    // Purple / violet: must be at least 0.62 lightness
+    targetL = Math.max(targetL, 0.62);
+  } else if (hDeg >= 340 || hDeg <= 15) {
+    // Red / rose: must be at least 0.60 lightness
+    targetL = Math.max(targetL, 0.60);
+  } else {
+    // Cyan, green, amber, orange: naturally high luminance, clamp to at least 0.52
+    targetL = Math.max(targetL, 0.52);
+  }
+
+  // Prevent washed-out whites
+  targetL = Math.min(targetL, 0.78);
+
+  return hslToRgb(hsl.h, s, targetL);
+}
+
 // Map a hue to the closest tailwind color family in our rgbMap
 export function getClosestAccent(hsl: HSL): string {
   const h = hsl.h * 360;
@@ -33,8 +94,8 @@ export function getClosestAccent(hsl: HSL): string {
   if (h >= 65 && h < 150) return 'emerald'; // broad green
   if (h >= 150 && h < 175) return 'teal';
   if (h >= 175 && h < 205) return 'cyan';
-  if (h >= 205 && h < 235) return 'sky';
-  if (h >= 235 && h < 265) return 'blue';
+  if (h >= 205 && h < 240) return 'sky';
+  if (h >= 240 && h < 265) return 'sky'; // Bright sky blue instead of muddy dark blue
   if (h >= 265 && h < 295) return 'purple';
   if (h >= 295 && h < 345) return 'fuchsia';
   
@@ -104,7 +165,6 @@ export function extractThemeFromImage(dataUrl: string, customAccentOverride?: st
         }
 
         let bestScore = -1;
-        let bestRgb: RGB = { r: 6, g: 182, b: 212 };
         let bestHsl: HSL = { h: 0.5, s: 0.8, l: 0.5 };
 
         // Sample pixels with vibrant color filtration (skip muddy grays and washed out whites)
@@ -126,21 +186,28 @@ export function extractThemeFromImage(dataUrl: string, customAccentOverride?: st
 
           if (score > bestScore) {
             bestScore = score;
-            bestRgb = { r, g, b };
             bestHsl = hsl;
           }
         }
 
         // If no vibrant pixel met the threshold, fallback to default neon cyan
         if (bestScore <= 0) {
-          bestRgb = { r: 6, g: 182, b: 212 };
           bestHsl = { h: 0.52, s: 0.9, l: 0.5 };
         }
 
         const autoAccent = getClosestAccent(bestHsl);
-        const accent = (customAccentOverride && customAccentOverride !== 'auto') ? customAccentOverride : autoAccent;
-        
-        const glowPrimary = `${bestRgb.r},${bestRgb.g},${bestRgb.b}`;
+        const hasCustomAccent = customAccentOverride && customAccentOverride !== 'auto';
+        const accent = hasCustomAccent ? customAccentOverride : autoAccent;
+
+        // If user explicitly chose a preset accent swatch (e.g. sky, amber, cyan), use that preset's calibrated rgbMap value.
+        // In auto mode, calibrate the extracted pixel with calibrateGlowRgb to guarantee high-contrast, luminous readability on dark UI.
+        const calibratedRgb = hasCustomAccent && rgbMap[accent]
+          ? null
+          : calibrateGlowRgb(bestHsl);
+
+        const glowPrimary = calibratedRgb
+          ? `${calibratedRgb.r},${calibratedRgb.g},${calibratedRgb.b}`
+          : (rgbMap[accent] || '34,211,238');
         
         const customTheme = makeTheme(
           'wallpaper', 

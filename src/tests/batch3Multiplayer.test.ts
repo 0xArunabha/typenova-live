@@ -3,7 +3,8 @@
  */
 
 import { describe, it, expect } from './testHarness.ts';
-import { compareRacers, type RacerState } from '../hooks/useRace.ts';
+import { compareRacers, pickFresherRacer, selectSabotageTarget, type RacerState } from '../hooks/useRace.ts';
+import { bandFor, ELO_BAND_START, ELO_BAND_OPEN } from '../hooks/useMatchmaking.ts';
 import { HEX_ABILITIES, type HexType } from '../lib/sabotageEngine.ts';
 
 export function registerBatch3MultiplayerTests(): void {
@@ -138,6 +139,58 @@ export function registerBatch3MultiplayerTests(): void {
       const capped = [...messages, { id: '151', sender: 'User', text: 'New', timestamp: Date.now() }].slice(-100);
       expect(capped.length).toBe(100);
       expect(capped[capped.length - 1].id).toBe('151');
+    });
+
+    it('NET-07: pickFresherRacer keeps finished and fresher reconnect state over stale presence frames', () => {
+      const staleFinishedOverwritten: RacerState = {
+        id: 'p1',
+        name: 'Alice',
+        progress: 20,
+        finished: false,
+        joinedAt: 2000,
+      };
+      const alreadyFinished: RacerState = {
+        id: 'p1',
+        name: 'Alice',
+        progress: 100,
+        finished: true,
+        finishWpm: 112,
+        joinedAt: 1000,
+      };
+      // Finished state always wins regardless of iteration order
+      expect(pickFresherRacer(staleFinishedOverwritten, alreadyFinished).finished).toBe(true);
+      expect(pickFresherRacer(alreadyFinished, staleFinishedOverwritten).finished).toBe(true);
+
+      // Among unfinished entries, newer joinedAt (or higher progress on tie) wins
+      const older: RacerState = { id: 'p2', name: 'Bob', progress: 40, joinedAt: 1000 };
+      const newer: RacerState = { id: 'p2', name: 'Bob', progress: 10, joinedAt: 2500 };
+      expect(pickFresherRacer(older, newer).joinedAt).toBe(2500);
+      expect(pickFresherRacer(newer, older).joinedAt).toBe(2500);
+    });
+
+    it('NET-08: selectSabotageTarget targets leading unfinished rival in multi-racer lobbies', () => {
+      const players: RacerState[] = [
+        { id: 'me', name: 'Me', progress: 50, wpm: 90, finished: false },
+        { id: 'early-slow', name: 'SlowStart', progress: 25, wpm: 55, finished: false },
+        { id: 'finished-fast', name: 'Winner', progress: 100, wpm: 140, finished: true },
+        { id: 'leader-live', name: 'Threat', progress: 82, wpm: 118, finished: false },
+      ];
+      // Finished opponent shouldn't absorb a hex when active threat is at 82%
+      expect(selectSabotageTarget(players, 'me')?.id).toBe('leader-live');
+
+      // When only finished opponents remain, fall back cleanly without returning undefined
+      const allFinished: RacerState[] = [
+        { id: 'me', name: 'Me', progress: 50, wpm: 90, finished: false },
+        { id: 'op1', name: 'Done', progress: 100, wpm: 120, finished: true },
+      ];
+      expect(selectSabotageTarget(allFinished, 'me')?.id).toBe('op1');
+    });
+
+    it('NET-09: matchmaking bandFor widens cleanly from ELO_BAND_START to ELO_BAND_OPEN', () => {
+      expect(bandFor(0)).toBe(ELO_BAND_START);
+      expect(bandFor(5000)).toBe(ELO_BAND_START + 50);
+      expect(bandFor(30000)).toBe(ELO_BAND_OPEN);
+      expect(bandFor(999999)).toBe(ELO_BAND_OPEN);
     });
   });
 }

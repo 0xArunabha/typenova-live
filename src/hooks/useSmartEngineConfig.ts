@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useContext } from 'react';
 import {
   AI_KEYS,
   PROVIDER_PRESETS,
@@ -14,13 +14,30 @@ import {
   setKeyPersistence as saveKeyPersistence,
   getStoredAIKey,
   saveStoredAIKey,
+  saveStoredBaseUrl,
+  saveStoredModel,
   clearAllAIData,
   redactApiKey,
+  normalizeBaseUrl,
+  providerForUrl,
+  detectProvider,
+  stripReasoningTags,
+  readUsage,
+  resetUsageData,
   type KeyPersistence,
   type AruPersona,
   type DebriefPolicy,
   type EngineTierStatus,
+  type UsageSnapshot,
 } from '@/lib/aiClient';
+import { SmartEngineContext } from '@/context/SmartEngineContext';
+
+export interface TestConnectionResult {
+  ok: boolean;
+  error?: string;
+  modelCount: number;
+  latencyMs: number | null;
+}
 
 export interface SmartEngineConfig {
   byokKey: string;
@@ -48,15 +65,51 @@ export interface SmartEngineConfig {
   engineTier: EngineTierStatus;
   keyPersistence: KeyPersistence;
   setKeyPersistence: (mode: KeyPersistence) => void;
+  usage: UsageSnapshot;
+  resetUsage: () => void;
   clearKeyAndHistory: () => void;
-  testConnection: (keyToUse?: string, urlToUse?: string) => Promise<void>;
+  testConnection: (keyToUse?: string, urlToUse?: string) => Promise<TestConnectionResult>;
   triggerAruPing: () => Promise<{ success: boolean; latency: number; reply: string }>;
   handleProviderSelect: (id: string) => void;
   handleKeyChange: (val: string) => void;
   handleModelChange: (val: string) => void;
+  handleUrlChange: (val: string) => void;
 }
 
-export function useSmartEngineConfig(): SmartEngineConfig {
+const PREFERRED_CHAT_MODELS = [
+  'groq/compound-mini',
+  'groq/compound',
+  'qwen/qwen3.8-27b',
+  'qwen/qwen3.6-27b',
+  'openai/gpt-oss-120b',
+  'openai/gpt-oss-20b',
+  'llama-3.3-70b-versatile',
+  'llama-3.1-8b-instant',
+  'allam-2-7b',
+  'gemini-2.5-flash',
+  'models/gemini-2.5-flash',
+  'gemini-2.0-flash',
+  'models/gemini-2.0-flash',
+  'gpt-4o-mini',
+];
+
+const NON_CHAT_MODEL_PATTERNS = [
+  'prompt-guard',
+  'safeguard',
+  'whisper',
+  'embedding',
+  'tts',
+  'dall-e',
+  'sora',
+  'imagen',
+  'veo',
+  'aqa',
+  'moderation',
+  'babbage',
+  'davinci',
+];
+
+export function useSmartEngineConfigCore(): SmartEngineConfig {
   const [byokKey, setByokKey] = useState(() => getStoredAIKey());
   const [keyPersistence, setKeyPersistenceState] = useState<KeyPersistence>(() => getKeyPersistence());
   const [byokUrl, setByokUrl] = useState(() => localStorage.getItem(AI_KEYS.byokUrl) || DEFAULT_BASE_URL);
@@ -64,7 +117,7 @@ export function useSmartEngineConfig(): SmartEngineConfig {
 
   const [selectedProvider, setSelectedProvider] = useState(() => {
     const savedUrl = localStorage.getItem(AI_KEYS.byokUrl) || DEFAULT_BASE_URL;
-    const preset = PROVIDER_PRESETS.find(p => p.url === savedUrl && p.id !== 'custom');
+    const preset = providerForUrl(savedUrl);
     return preset ? preset.id : 'custom';
   });
 
@@ -74,7 +127,14 @@ export function useSmartEngineConfig(): SmartEngineConfig {
   const [connectionStatus, setConnectionStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
   const [connectionError, setConnectionError] = useState('');
   const [availableModels, setAvailableModels] = useState<string[]>([]);
-  const [workingModels, setWorkingModels] = useState<string[]>([]);
+  const [workingModels, setWorkingModels] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(AI_KEYS.workingModels) || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const [usage, setUsage] = useState<UsageSnapshot>(() => readUsage());
   const glowTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -88,23 +148,52 @@ export function useSmartEngineConfig(): SmartEngineConfig {
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [isAutoFetching, setIsAutoFetching] = useState(false);
 
+  const byokKeyRef = useRef(byokKey);
+  const byokUrlRef = useRef(byokUrl);
+  const byokModelRef = useRef(byokModel);
+  useEffect(() => {
+    byokKeyRef.current = byokKey;
+    byokUrlRef.current = byokUrl;
+    byokModelRef.current = byokModel;
+  }, [byokKey, byokUrl, byokModel]);
+
   useEffect(() => {
     const handleSync = () => {
-      setByokKey(getStoredAIKey());
+      const nextKey = getStoredAIKey();
+      setByokKey(nextKey);
       setKeyPersistenceState(getKeyPersistence());
       const savedUrl = localStorage.getItem(AI_KEYS.byokUrl) || DEFAULT_BASE_URL;
       setByokUrl(savedUrl);
+      const preset = providerForUrl(savedUrl);
+      setSelectedProvider(preset ? preset.id : 'custom');
       const savedModel = localStorage.getItem(AI_KEYS.byokModel) || DEFAULT_MODEL;
       setByokModel(savedModel);
       setPersonaState(getAruPersona());
       setDebriefPolicyState(getAruDebriefPolicy());
+      setUsage(readUsage());
+      if (!nextKey.trim()) {
+        setConnectionStatus('idle');
+        setConnectionError('');
+        setAvailableModels([]);
+      }
+      try {
+        setWorkingModels(JSON.parse(localStorage.getItem(AI_KEYS.workingModels) || '[]'));
+      } catch {
+        setWorkingModels([]);
+      }
     };
+
+    const handleUsage = () => setUsage(readUsage());
+    const interval = setInterval(() => setUsage(readUsage()), 5000);
 
     window.addEventListener('storage', handleSync);
     window.addEventListener('typenova_ai_sync', handleSync);
+    window.addEventListener('typenova:usage', handleUsage);
     return () => {
+      clearInterval(interval);
       window.removeEventListener('storage', handleSync);
       window.removeEventListener('typenova_ai_sync', handleSync);
+      window.removeEventListener('typenova:usage', handleUsage);
     };
   }, []);
 
@@ -120,71 +209,81 @@ export function useSmartEngineConfig(): SmartEngineConfig {
 
   const engineTier = getEngineTierStatus();
 
-  const testConnection = async (keyToUse = byokKey, urlToUse = byokUrl) => {
-    if (!keyToUse.trim()) {
+  const probeIdRef = useRef(0);
+
+  const testConnection = useCallback(async (
+    keyToUse = byokKeyRef.current,
+    urlToUse = byokUrlRef.current,
+  ): Promise<TestConnectionResult> => {
+    const trimmedKey = (keyToUse || '').trim();
+    if (!trimmedKey) {
       setConnectionStatus('idle');
+      setConnectionError('');
+      setAvailableModels([]);
       setIsAutoFetching(false);
-      return;
+      return { ok: false, error: 'Missing API key', modelCount: 0, latencyMs: null };
     }
+
+    const probeId = ++probeIdRef.current;
     setConnectionStatus('testing');
     setIsAutoFetching(true);
     setConnectionError('');
     const startTime = performance.now();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10_000);
+
     try {
-      const baseUrl = urlToUse.replace(/\/chat\/completions\/?$/, '').replace(/\/models\/?$/, '');
-      const endpoint = baseUrl.endsWith('/') ? `${baseUrl}models` : `${baseUrl}/models`;
+      const baseUrl = normalizeBaseUrl(urlToUse);
+      if (!baseUrl || !/^https?:\/\//i.test(baseUrl)) {
+        throw new Error('Base URL must start with http:// or https://');
+      }
+      const endpoint = `${baseUrl}/models`;
 
       const response = await fetch(endpoint, {
         method: 'GET',
         headers: {
-          'Authorization': `Bearer ${keyToUse}`,
-          'Content-Type': 'application/json'
-        }
+          Authorization: `Bearer ${trimmedKey}`,
+          'Content-Type': 'application/json',
+        },
+        signal: controller.signal,
       });
+
+      if (probeId !== probeIdRef.current) {
+        return { ok: false, error: 'Superseded', modelCount: 0, latencyMs: null };
+      }
 
       const elapsed = Math.round(performance.now() - startTime);
       setLatencyMs(elapsed);
 
       if (!response.ok) {
-        let errData = 'API Error';
+        let errData = `HTTP ${response.status}`;
         try {
-          const errObj = await response.json();
-          errData = errObj?.error?.message || errObj?.error || `HTTP ${response.status}`;
+          const errObj = await response.json() as { error?: { message?: string } | string };
+          errData = (typeof errObj?.error === 'string' ? errObj.error : errObj?.error?.message) || errData;
         } catch {
           errData = `HTTP ${response.status}`;
         }
-        if (keyToUse && keyToUse.length >= 8 && errData.includes(keyToUse)) {
-          errData = errData.replaceAll(keyToUse, redactApiKey(keyToUse));
+        if (trimmedKey.length >= 8 && errData.includes(trimmedKey)) {
+          errData = errData.replaceAll(trimmedKey, redactApiKey(trimmedKey));
         }
         throw new Error(errData);
       }
 
-      const data = await response.json();
-      if (data && data.data && Array.isArray(data.data)) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const rawModels: string[] = data.data.map((m: any) => m.id);
-        
-        // Filter out non-chat / guardrail-only / embedding models
-        const chatModels = rawModels.filter(m => 
-          !m.includes('prompt-guard') && 
-          !m.includes('safeguard') && 
-          !m.includes('whisper') && 
-          !m.includes('embedding')
-        );
-        const models = chatModels.length > 0 ? chatModels : rawModels;
+      const data = await response.json() as { data?: Array<{ id?: unknown }> };
+      if (probeId !== probeIdRef.current) {
+        return { ok: false, error: 'Superseded', modelCount: 0, latencyMs: elapsed };
+      }
 
-        // Preferred chat models in order of performance & priority
-        const PREFERRED_CHAT_MODELS = [
-          'groq/compound-mini',
-          'groq/compound',
-          'qwen/qwen3.8-27b',
-          'qwen/qwen3.6-27b',
-          'openai/gpt-oss-120b',
-          'openai/gpt-oss-20b',
-          'llama-3.3-70b-versatile',
-          'llama-3.1-8b-instant',
-          'allam-2-7b',
-        ];
+      if (data && Array.isArray(data.data)) {
+        const rawModels: string[] = data.data
+          .map((m) => (typeof m?.id === 'string' ? m.id : ''))
+          .filter(Boolean);
+
+        const chatModels = rawModels.filter((m) => {
+          const lower = m.toLowerCase();
+          return !NON_CHAT_MODEL_PATTERNS.some((pat) => lower.includes(pat));
+        });
+        const models = chatModels.length > 0 ? chatModels : rawModels;
 
         let working: string[] = [];
         try {
@@ -210,95 +309,137 @@ export function useSmartEngineConfig(): SmartEngineConfig {
         setAvailableModels(models);
         setConnectionStatus('success');
 
-        // Auto-select best model if current byokModel is invalid or not in available models
-        const currentModel = localStorage.getItem(AI_KEYS.byokModel) || byokModel;
-        if (!currentModel || !models.includes(currentModel)) {
-          const bestModel = models[0] || 'groq/compound-mini';
+        const currentModel = localStorage.getItem(AI_KEYS.byokModel) || byokModelRef.current;
+        const hasMatch =
+          Boolean(currentModel) &&
+          (models.includes(currentModel) || models.includes(`models/${currentModel}`));
+
+        if (!hasMatch && models.length > 0) {
+          const bestModel = models[0] || DEFAULT_MODEL;
           setByokModel(bestModel);
-          localStorage.setItem(AI_KEYS.byokModel, bestModel);
+          saveStoredModel(bestModel);
         }
-      } else {
-        throw new Error('Invalid response format');
+
+        return { ok: true, modelCount: models.length, latencyMs: elapsed };
       }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (err: any) {
+
+      throw new Error('Invalid response format');
+    } catch (err: unknown) {
+      if (probeId !== probeIdRef.current) {
+        return { ok: false, error: 'Superseded', modelCount: 0, latencyMs: null };
+      }
+      const isAbort = err instanceof Error && err.name === 'AbortError';
+      const msg = isAbort
+        ? 'Connection timed out (10s)'
+        : err instanceof Error
+          ? err.message
+          : 'Connection failed';
       setConnectionStatus('error');
-      setConnectionError(err.message || 'Connection failed');
+      setConnectionError(msg);
+      return { ok: false, error: msg, modelCount: 0, latencyMs: null };
     } finally {
-      setIsAutoFetching(false);
+      clearTimeout(timeout);
+      if (probeId === probeIdRef.current) {
+        setIsAutoFetching(false);
+      }
     }
-  };
+  }, []);
 
   const triggerAruPing = useCallback(async () => {
     const start = performance.now();
     try {
       const res = await chatCompletion([
-        { role: 'user', content: 'Say "Aru Neural Core is calibrated and online!" in exactly 7 words.' }
-      ], { maxTokens: 25 });
+        { role: 'user', content: 'Say "Aru AI is online and ready!" in 6 words.' },
+      ], { maxTokens: 120 });
       const lat = Math.round(performance.now() - start);
+      const cleaned = stripReasoningTags(res.text);
+      if (!cleaned) {
+        return {
+          success: false,
+          latency: lat,
+          reply: 'Model returned an empty reply (reasoning tokens may have consumed maxTokens).',
+        };
+      }
       setLatencyMs(lat);
-      return { success: true, latency: lat, reply: res.text.trim() };
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (e: any) {
+      return { success: true, latency: lat, reply: cleaned };
+    } catch (e: unknown) {
       const lat = Math.round(performance.now() - start);
-      return { success: false, latency: lat, reply: e?.message || 'Inference failed' };
+      const msg = e instanceof Error ? e.message : 'Inference failed';
+      return { success: false, latency: lat, reply: msg };
     }
   }, []);
 
   useEffect(() => {
-    if (!byokKey.trim()) {
-      setConnectionStatus('idle');
-      return;
-    }
+    if (!byokKey.trim()) return;
     const timer = setTimeout(() => {
-      testConnection(byokKey, byokUrl);
+      void testConnection(byokKey, byokUrl);
     }, 450);
     return () => clearTimeout(timer);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [byokKey, byokUrl]);
+  }, [byokKey, byokUrl, testConnection]);
 
-  const handleProviderSelect = (id: string) => {
+  const handleProviderSelect = useCallback((id: string) => {
     setSelectedProvider(id);
     const preset = PROVIDER_PRESETS.find(p => p.id === id);
     if (preset && id !== 'custom') {
-      setByokUrl(preset.url);
-      localStorage.setItem(AI_KEYS.byokUrl, preset.url);
+      const cleanUrl = normalizeBaseUrl(preset.url);
+      setByokUrl(cleanUrl);
+      saveStoredBaseUrl(cleanUrl);
       setByokModel(preset.model);
-      localStorage.setItem(AI_KEYS.byokModel, preset.model);
+      saveStoredModel(preset.model);
     }
-  };
+  }, []);
+
+  const handleUrlChange = useCallback((val: string) => {
+    setByokUrl(val);
+    saveStoredBaseUrl(val);
+    const preset = providerForUrl(val);
+    setSelectedProvider(preset ? preset.id : 'custom');
+  }, []);
 
   const handlePersistenceChange = useCallback((mode: KeyPersistence) => {
     setKeyPersistenceState(mode);
     saveKeyPersistence(mode);
   }, []);
 
+  const resetUsage = useCallback(() => {
+    resetUsageData();
+    setUsage(readUsage());
+  }, []);
+
   const clearKeyAndHistory = useCallback(() => {
+    probeIdRef.current++;
     clearAllAIData();
     setByokKey('');
     setConnectionStatus('idle');
     setConnectionError('');
     setAvailableModels([]);
     setWorkingModels([]);
+    setLatencyMs(null);
+    setUsage(readUsage());
   }, []);
 
-  const handleKeyChange = (val: string) => {
+  const handleKeyChange = useCallback((val: string) => {
     setByokKey(val);
     saveStoredAIKey(val);
 
+    if (!val.trim()) {
+      probeIdRef.current++;
+      setConnectionStatus('idle');
+      setConnectionError('');
+      setAvailableModels([]);
+      setIsAmbiguousSk(false);
+      return;
+    }
+
+    const detected = detectProvider(val);
     let newProviderId = selectedProvider;
 
-    if (val.startsWith('gsk_')) newProviderId = 'groq';
-    else if (val.startsWith('sk-or-')) newProviderId = 'openrouter';
-    else if (val.startsWith('AIza')) newProviderId = 'google';
-    else if (val.includes('.')) newProviderId = 'glm';
-    else if (val.startsWith('eyJ')) newProviderId = 'minimax';
-    else if (val.startsWith('sk-')) {
-      if (selectedProvider !== 'kimi' && selectedProvider !== 'minimax') {
-        newProviderId = 'openai';
-        setIsAmbiguousSk(true);
-      } else {
+    if (detected) {
+      if (detected.id === 'openai' && (selectedProvider === 'kimi' || selectedProvider === 'minimax')) {
         setIsAmbiguousSk(false);
+      } else {
+        newProviderId = detected.id;
+        setIsAmbiguousSk(detected.id === 'openai');
       }
     } else {
       setIsAmbiguousSk(false);
@@ -310,12 +451,12 @@ export function useSmartEngineConfig(): SmartEngineConfig {
       if (glowTimeoutRef.current) clearTimeout(glowTimeoutRef.current);
       glowTimeoutRef.current = setTimeout(() => setShowGlow(false), 1500);
     }
-  };
+  }, [selectedProvider, handleProviderSelect]);
 
-  const handleModelChange = (val: string) => {
+  const handleModelChange = useCallback((val: string) => {
     setByokModel(val);
-    localStorage.setItem(AI_KEYS.byokModel, val);
-  };
+    saveStoredModel(val);
+  }, []);
 
   return {
     byokKey,
@@ -343,11 +484,22 @@ export function useSmartEngineConfig(): SmartEngineConfig {
     engineTier,
     keyPersistence,
     setKeyPersistence: handlePersistenceChange,
+    usage,
+    resetUsage,
     clearKeyAndHistory,
     testConnection,
     triggerAruPing,
     handleProviderSelect,
     handleKeyChange,
-    handleModelChange
+    handleModelChange,
+    handleUrlChange,
   };
+}
+
+export function useSmartEngineConfig(): SmartEngineConfig {
+  const ctx = useContext(SmartEngineContext);
+  if (!ctx) {
+    throw new Error('useSmartEngineConfig must be used inside SmartEngineProvider');
+  }
+  return ctx;
 }

@@ -74,38 +74,207 @@ export function targetDigraphs(targets: string[]): string[] {
 }
 
 /**
- * Splice in every target the text doesn't already contain.
- *
- * Supports both single characters (';', 'x') and 2-character digraphs ('pl', 'th').
+ * Curated English vocabulary indexed by single characters and common digraphs
+ * so offline drill injection uses real, rhythmic words instead of slicing words in half.
  */
-export function ensureTargets(text: string, targets: string[]): string {
-    const words = text.split(' ').filter(Boolean);
-    const missing = targets.filter(t => !text.toLowerCase().includes(t.toLowerCase()));
-    if (missing.length === 0) return words.join(' ');
-    if (words.length === 0) return missing.join(' ');
+const LEXICON_BY_TARGET: Record<string, readonly string[]> = {
+  // Single letters a-z
+  a: ['alpha', 'arcade', 'atlas', 'adapt', 'awake'],
+  b: ['binary', 'beacon', 'buffer', 'bridge', 'bright'],
+  c: ['cyber', 'circuit', 'cadence', 'cluster', 'crystal'],
+  d: ['dynamic', 'digital', 'domain', 'decode', 'direct'],
+  e: ['engine', 'element', 'energy', 'eclipse', 'execute'],
+  f: ['fluent', 'focus', 'filter', 'fabric', 'future'],
+  g: ['galaxy', 'gravity', 'signal', 'glowing', 'ground'],
+  h: ['hybrid', 'horizon', 'harmony', 'hollow', 'habit'],
+  i: ['impulse', 'indice', 'ignite', 'insight', 'inline'],
+  j: ['jump', 'joint', 'project', 'major', 'object'],
+  k: ['kernel', 'keystroke', 'spark', 'token', 'stack'],
+  l: ['linear', 'logical', 'lattice', 'lumen', 'level'],
+  m: ['matrix', 'memory', 'motion', 'module', 'modern'],
+  n: ['neural', 'network', 'nexus', 'native', 'noble'],
+  o: ['orbital', 'optical', 'origin', 'output', 'oxygen'],
+  p: ['pattern', 'photon', 'pulse', 'packet', 'precise'],
+  q: ['quick', 'quiet', 'quantum', 'query', 'quote'],
+  r: ['rhythm', 'reflex', 'render', 'router', 'rapid'],
+  s: ['system', 'stream', 'syntax', 'sensor', 'steady'],
+  t: ['target', 'tempo', 'texture', 'thread', 'timing'],
+  u: ['ultra', 'unique', 'update', 'uplink', 'urgent'],
+  v: ['vector', 'velocity', 'verify', 'vivid', 'vertex'],
+  w: ['window', 'weaver', 'waveform', 'shadow', 'ward'],
+  x: ['exact', 'matrix', 'syntax', 'pixel', 'complex'],
+  y: ['system', 'rhythm', 'dynamic', 'memory', 'cyber'],
+  z: ['zero', 'zone', 'zeal', 'zenith', 'puzzle'],
+  // Digits 0-9
+  '0': ['100', '200', '404', '80', '60'],
+  '1': ['10', '12', '15', '100', '21'],
+  '2': ['20', '24', '25', '128', '32'],
+  '3': ['30', '32', '63', '360', '13'],
+  '4': ['40', '48', '64', '404', '14'],
+  '5': ['50', '55', '15', '25', '75'],
+  '6': ['60', '64', '16', '36', '96'],
+  '7': ['70', '75', '17', '27', '47'],
+  '8': ['80', '85', '128', '48', '98'],
+  '9': ['90', '95', '99', '19', '29'],
+  // High-frequency & bottleneck digraphs
+  th: ['rhythm', 'thread', 'theory', 'within', 'smooth'],
+  he: ['coherent', 'sphere', 'theme', 'gather', 'check'],
+  in: ['inline', 'input', 'index', 'origin', 'window'],
+  er: ['kernel', 'render', 'buffer', 'filter', 'modern'],
+  an: ['quantum', 'channel', 'balance', 'planet', 'manual'],
+  re: ['reflex', 'render', 'stream', 'direct', 'precise'],
+  on: ['photon', 'beacon', 'motion', 'horizon', 'control'],
+  at: ['pattern', 'matrix', 'lattice', 'status', 'create'],
+  en: ['engine', 'sensor', 'zenith', 'token', 'center'],
+  nd: ['window', 'render', 'index', 'ground', 'beyond'],
+  ti: ['timing', 'optical', 'motion', 'active', 'native'],
+  es: ['test', 'request', 'process', 'session', 'design'],
+  or: ['orbital', 'vector', 'sensor', 'major', 'memory'],
+  te: ['system', 'tempo', 'target', 'filter', 'cluster'],
+  st: ['steady', 'stream', 'system', 'stack', 'status'],
+  ar: ['target', 'spark', 'arcade', 'linear', 'binary'],
+  ou: ['output', 'router', 'ground', 'count', 'source'],
+  nt: ['quantum', 'fluent', 'point', 'control', 'client'],
+  ng: ['engine', 'timing', 'signal', 'string', 'single'],
+  pl: ['plat', 'simple', 'complex', 'sample', 'display'],
+  pr: ['precise', 'project', 'profile', 'process', 'prompt'],
+  tr: ['matrix', 'stream', 'control', 'trace', 'metric'],
+  br: ['bridge', 'bright', 'branch', 'hybrid', 'calibrate'],
+  cr: ['crystal', 'screen', 'script', 'create', 'micro'],
+  dr: ['driver', 'drift', 'address', 'hundred', 'grid'],
+  fr: ['frame', 'frequency', 'front', 'fresh', 'fraction'],
+  gr: ['graph', 'gravity', 'ground', 'grade', 'group'],
+  bl: ['stable', 'table', 'double', 'global', 'block'],
+  cl: ['cluster', 'client', 'clean', 'clock', 'cloud'],
+  fl: ['fluent', 'flow', 'flash', 'reflect', 'profile'],
+  gl: ['glow', 'global', 'single', 'angle', 'signal'],
+  sl: ['slice', 'slide', 'slow', 'slot', 'baseline'],
+  sp: ['spark', 'speed', 'space', 'sphere', 'display'],
+  sc: ['scale', 'screen', 'scope', 'score', 'script'],
+  sk: ['skill', 'task', 'desk', 'mask', 'keystroke'],
+  sm: ['smooth', 'small', 'smart', 'mechanism', 'prism'],
+  sn: ['snapshot', 'snippet', 'signal', 'assign', 'design'],
+  sw: ['switch', 'swift', 'sweep', 'answer', 'software'],
+  qu: ['quick', 'quiet', 'quantum', 'query', 'quote'],
+  ch: ['channel', 'check', 'anchor', 'switch', 'archive'],
+  sh: ['shadow', 'shift', 'shape', 'finish', 'threshold'],
+  wh: ['while', 'where', 'wheel', 'whole', 'white'],
+  ph: ['photon', 'phase', 'alpha', 'graph', 'cipher'],
+  gh: ['bright', 'light', 'insight', 'weight', 'through'],
+  ck: ['packet', 'clock', 'stack', 'quick', 'track'],
+};
 
-    // Round-robin, so injections spread across the drill instead of piling onto one word.
-    let cursor = 0;
-    for (const target of missing) {
-        for (let n = 0; n < INJECTIONS_PER_TARGET; n++) {
-            const at = cursor++ % words.length;
-            const word = words[at];
-            
-            if (target.length === 2) {
-                // Digraph injection: place inside word
-                const mid = Math.ceil(word.length / 2);
-                words[at] = word.slice(0, mid) + target + word.slice(mid);
-            } else if (/[a-z0-9]/.test(target)) {
-                // Single letter or digit
-                const mid = Math.ceil(word.length / 2);
-                words[at] = word.slice(0, mid) + target + word.slice(mid);
-            } else {
-                // Punctuation
-                words[at] = word + target;
-            }
-        }
+function formatPunctuationToken(word: string, symbol: string): string {
+  const base = word.replace(/[^a-z0-9'-]/gi, '') || 'token';
+  switch (symbol) {
+    case '(':
+    case ')':
+      return `(${base})`;
+    case '[':
+    case ']':
+      return `[${base}]`;
+    case '{':
+    case '}':
+      return `{${base}}`;
+    case '<':
+    case '>':
+      return `<${base}>`;
+    case '"':
+    case "'":
+      return `${symbol}${base}${symbol}`;
+    case '#':
+    case '@':
+    case '$':
+    case '~':
+    case '^':
+    case '`':
+      return `${symbol}${base}`;
+    case '=':
+    case '+':
+    case '-':
+    case '*':
+    case '/':
+    case '\\':
+    case '|':
+    case '&':
+    case '%':
+    case '_':
+      return `${base}${symbol}${base}`;
+    default:
+      return `${base}${symbol}`;
+  }
+}
+
+/**
+ * Splice in every target the text doesn't already contain using real words and
+ * natural punctuation without overwriting words that carry earlier targets.
+ */
+export function ensureTargets(text: string, targets: string[], corpusPool: string[] = []): string {
+  const normalizedTargets = targets.filter(Boolean).map(t => t.toLowerCase());
+  const words = text.split(' ').filter(Boolean);
+  const missing = normalizedTargets.filter(t => !text.toLowerCase().includes(t));
+  if (missing.length === 0) return words.join(' ');
+  if (words.length === 0) return missing.join(' ');
+
+  // Mark indices that already contain any target so we never clobber them
+  const protectedIndices = new Set<number>();
+  words.forEach((w, idx) => {
+    const lw = w.toLowerCase();
+    if (normalizedTargets.some(t => lw.includes(t))) {
+      protectedIndices.add(idx);
     }
-    return words.join(' ');
+  });
+
+  let cursor = 0;
+  for (const lowerTarget of missing) {
+    const lexiconHits = (LEXICON_BY_TARGET[lowerTarget] || []).filter(w =>
+      w.toLowerCase().includes(lowerTarget)
+    );
+    const corpusHits = corpusPool.filter(w => w.toLowerCase().includes(lowerTarget));
+    const naturalMatches = [...lexiconHits, ...corpusHits];
+
+    for (let n = 0; n < INJECTIONS_PER_TARGET; n++) {
+      let replacement: string;
+      if (naturalMatches.length > 0) {
+        replacement = naturalMatches[(cursor + n) % naturalMatches.length];
+      } else if (/^[a-z0-9]{1,2}$/.test(lowerTarget)) {
+        const anchor = words[(cursor + n) % words.length].replace(/[^a-z0-9]/gi, '') || 'key';
+        replacement = `${anchor}${lowerTarget}`;
+      } else {
+        const anchor = words[(cursor + n) % words.length];
+        replacement = formatPunctuationToken(anchor, lowerTarget);
+      }
+
+      // Find an unprotected slot; if all slots are protected, insert into the array
+      let placed = false;
+      for (let probe = 0; probe < words.length; probe++) {
+        const candidateIdx = (cursor * 3 + n * 2 + probe) % words.length;
+        if (!protectedIndices.has(candidateIdx)) {
+          words[candidateIdx] = replacement;
+          protectedIndices.add(candidateIdx);
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) {
+        const insertAt = Math.min(words.length, (cursor * 3 + n * 2) % (words.length + 1));
+        words.splice(insertAt, 0, replacement);
+        protectedIndices.add(insertAt);
+      }
+      cursor++;
+    }
+  }
+
+  // Final invariant guarantee: verify every target is literally present
+  const joinedLower = words.join(' ').toLowerCase();
+  for (const lowerTarget of normalizedTargets) {
+    if (!joinedLower.includes(lowerTarget)) {
+      const fallback = LEXICON_BY_TARGET[lowerTarget]?.[0] || lowerTarget;
+      words.push(fallback.toLowerCase().includes(lowerTarget) ? fallback : `${fallback}${lowerTarget}`);
+    }
+  }
+
+  return words.join(' ');
 }
 
 /**

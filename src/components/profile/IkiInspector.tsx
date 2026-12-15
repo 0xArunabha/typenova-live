@@ -37,12 +37,12 @@ export function IkiInspector({
   // Rhythm classification label
   const rhythmStatus =
     fluidityScore >= 92
-      ? { label: 'SYNCHRONIZED FLOW', color: 'text-emerald-300', bg: 'bg-emerald-500/10 border-emerald-500/30' }
+      ? { label: 'SMOOTH FLOW', color: 'text-emerald-300', bg: 'bg-emerald-500/10 border-emerald-500/30' }
       : fluidityScore >= 80
-      ? { label: 'STEADY CADENCE', color: 'text-sky-300', bg: 'bg-sky-500/10 border-sky-500/30' }
+      ? { label: 'STEADY RHYTHM', color: 'text-sky-300', bg: 'bg-sky-500/10 border-sky-500/30' }
       : fluidityScore >= 65
-      ? { label: 'MILD JITTER', color: 'text-amber-300', bg: 'bg-amber-500/10 border-amber-500/30' }
-      : { label: 'RHYTHM BOTTLENECK', color: 'text-rose-300', bg: 'bg-rose-500/10 border-rose-500/30' };
+      ? { label: 'UNEVEN TIMING', color: 'text-amber-300', bg: 'bg-amber-500/10 border-amber-500/30' }
+      : { label: 'CHOPPY TIMING', color: 'text-rose-300', bg: 'bg-rose-500/10 border-rose-500/30' };
 
   // Combined bottleneck list (stumbled first, then slowest)
   const combinedBottlenecksList: DigraphStat[] = [];
@@ -111,7 +111,7 @@ export function IkiInspector({
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-base md:text-lg font-black tracking-wider uppercase text-white">
-                MOTOR FLUIDITY & TRANSITION DIAGNOSTICS
+                KEYSTROKE RHYTHM &amp; TIMING
               </h3>
               <span
                 className={`text-[9px] font-black tracking-widest px-2.5 py-0.5 rounded-full border uppercase ${rhythmStatus.bg} ${rhythmStatus.color}`}
@@ -120,7 +120,7 @@ export function IkiInspector({
               </span>
             </div>
             <p className="text-xs text-zinc-400 font-medium">
-              Inter-Key Interval (IKI) millisecond latency across {totalTransitions} transitions
+              Time between keystrokes across {totalTransitions} key pairs
             </p>
           </div>
         </div>
@@ -144,8 +144,8 @@ export function IkiInspector({
             )}
             <span>
               {isGeneratingDrill
-                ? 'SYNTHESIZING...'
-                : `LAUNCH NEURO DRILL (${recommendedDrillDigraphs.length} PAIRS)`}
+                ? 'GENERATING...'
+                : `LAUNCH SMART DRILL (${recommendedDrillDigraphs.length} PAIRS)`}
             </span>
           </button>
         )}
@@ -155,42 +155,42 @@ export function IkiInspector({
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6 relative z-10">
         <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 flex flex-col justify-between">
           <span className="text-[10px] font-black tracking-widest text-zinc-400 uppercase flex items-center gap-1.5">
-            <Zap size={12} style={{ color: `rgb(${glowPrimary})` }} /> Median Latency
+            <Zap size={12} style={{ color: `rgb(${glowPrimary})` }} /> Keystroke Gap
           </span>
           <div className="text-2xl sm:text-3xl font-black text-white font-mono my-1">
             {medianIki} <span className="text-xs text-zinc-500 font-bold">MS / KEY</span>
           </div>
-          <span className="text-[10px] text-zinc-500">Typical finger transition gap</span>
+          <span className="text-[10px] text-zinc-500">Median time between keys</span>
         </div>
 
         <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 flex flex-col justify-between">
           <span className="text-[10px] font-black tracking-widest text-zinc-400 uppercase flex items-center gap-1.5">
-            <FastForward size={12} className="text-emerald-400" /> Fluidity Index
+            <FastForward size={12} className="text-emerald-400" /> Rhythm Stability
           </span>
           <div className="text-2xl sm:text-3xl font-black text-white font-mono my-1">
             {fluidityScore}<span className="text-xs text-zinc-500 font-bold">%</span>
           </div>
-          <span className="text-[10px] text-zinc-500">Cadence rhythm stability</span>
+          <span className="text-[10px] text-zinc-500">How even your pacing stayed</span>
         </div>
 
         <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 flex flex-col justify-between">
           <span className="text-[10px] font-black tracking-widest text-zinc-400 uppercase flex items-center gap-1.5">
-            <AlertTriangle size={12} className="text-amber-400" /> Pauses &gt;1.5s
+            <AlertTriangle size={12} className="text-amber-400" /> Long Pauses
           </span>
           <div className="text-2xl sm:text-3xl font-black text-white font-mono my-1">
             {hesitationCount} <span className="text-xs text-zinc-500 font-bold">PAUSES</span>
           </div>
-          <span className="text-[10px] text-zinc-500">Hesitation interruptions</span>
+          <span className="text-[10px] text-zinc-500">Breaks longer than 1.5s</span>
         </div>
 
         <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 flex flex-col justify-between">
           <span className="text-[10px] font-black tracking-widest text-zinc-400 uppercase flex items-center gap-1.5">
-            <Sparkles size={12} style={{ color: `rgb(${glowSecondary})` }} /> Bottlenecks
+            <Sparkles size={12} style={{ color: `rgb(${glowSecondary})` }} /> Slow Pairs
           </span>
           <div className="text-2xl sm:text-3xl font-black text-white font-mono my-1">
             {combinedBottlenecks.length} <span className="text-xs text-zinc-500 font-bold">FLAGGED</span>
           </div>
-          <span className="text-[10px] text-zinc-500">Slow or stumbled n-grams</span>
+          <span className="text-[10px] text-zinc-500">Slow or missed key pairs</span>
         </div>
       </div>
 
@@ -199,7 +199,7 @@ export function IkiInspector({
         <div className="relative z-10">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[10px] font-black tracking-widest text-zinc-400 uppercase">
-              DETECTED MOTOR BOTTLENECK DIGRAPHS (CLICK TO DRILL SPECIFIC TRANSITION)
+              SLOW OR MISSED KEY PAIRS (CLICK TO PRACTICE)
             </span>
           </div>
 
@@ -236,10 +236,10 @@ export function IkiInspector({
                   }
                   title={
                     isGeneratingDrill
-                      ? 'Synthesizing drill...'
+                      ? 'Generating drill...'
                       : isInteractive
                       ? `Click to practice ${stat.digraph}`
-                      : `${stat.digraph} bottleneck`
+                      : `${stat.digraph} slow pair`
                   }
                 >
                   <div className="flex items-center gap-3">

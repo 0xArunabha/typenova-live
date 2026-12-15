@@ -265,6 +265,74 @@
   border-color: rgba(255, 255, 255, 0.18);
 }
 
+/* ─── Solid Metallic Capsule Utilities ────────────────────────────── */
+.metallic-gold-pill {
+  background: linear-gradient(135deg, #FFF2A3 0%, #E5B842 28%, #A87910 55%, #FDE047 80%, #7E5606 100%);
+  border: 1px solid rgba(255, 245, 180, 0.7);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8),
+              inset 0 -1.5px 2px rgba(0, 0, 0, 0.4),
+              0 2px 8px rgba(0, 0, 0, 0.35),
+              0 0 14px rgba(212, 175, 55, 0.35);
+  color: #1a1305;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              filter 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.metallic-gold-pill:hover {
+  filter: brightness(1.06);
+  transform: translateY(-0.5px);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.9),
+              inset 0 -1.5px 2px rgba(0, 0, 0, 0.4),
+              0 4px 12px rgba(0, 0, 0, 0.4),
+              0 0 20px rgba(212, 175, 55, 0.55);
+}
+
+.metallic-gold-pill:active {
+  transform: translateY(0.5px);
+  filter: brightness(0.98);
+}
+
+/* ─── Burning Flame Animation for Daily Streak (No Background) ─────── */
+@keyframes burning-flicker {
+  0%, 100% {
+    transform: scale(1) translateY(0) rotate(-1.5deg);
+    filter: drop-shadow(0 0 3px #f97316) drop-shadow(0 -2px 6px rgba(239, 68, 68, 0.75));
+  }
+  25% {
+    transform: scale(1.08, 0.93) translateY(-1px) rotate(1.5deg);
+    filter: drop-shadow(0 0 5px #fbbf24) drop-shadow(0 -3px 9px rgba(249, 115, 22, 0.85));
+  }
+  50% {
+    transform: scale(0.95, 1.06) translateY(-0.5px) rotate(-1deg);
+    filter: drop-shadow(0 0 3px #ea580c) drop-shadow(0 -1.5px 5px rgba(220, 38, 38, 0.65));
+  }
+  75% {
+    transform: scale(1.06, 1.02) translateY(-1.5px) rotate(1.2deg);
+    filter: drop-shadow(0 0 6px #fde047) drop-shadow(0 -3px 10px rgba(234, 88, 12, 0.9));
+  }
+}
+
+@keyframes fire-glow-pulse {
+  0%, 100% {
+    text-shadow: 0 0 8px rgba(251, 146, 60, 0.4), 0 0 16px rgba(239, 68, 68, 0.2);
+  }
+  50% {
+    text-shadow: 0 0 12px rgba(253, 224, 71, 0.7), 0 0 20px rgba(249, 115, 22, 0.4);
+  }
+}
+
+.animate-burning-flame {
+  animation: burning-flicker 1.4s ease-in-out infinite;
+  transform-origin: 50% 90%;
+  will-change: transform, filter;
+}
+
+.animate-fire-glow {
+  animation: fire-glow-pulse 1.4s ease-in-out infinite;
+}
+
 
 /* Text glow utilities */
 .text-glow {
@@ -1765,9 +1833,9 @@
       0 calc(100% - 24px),
       0 24px);
   position: relative;
-  background: rgba(4, 20, 30, 0.85);
-  /* Deep cyan-tinted navy */
-  border: 1px solid rgba(34, 211, 238, 0.1);
+  background: rgba(4, 16, 24, 0.9);
+  /* Tinted navy void */
+  border: 1px solid rgba(var(--glow-primary-rgb, 34, 211, 238), 0.15);
 }
 
 .hud-panel-border {
@@ -1775,7 +1843,7 @@
   inset: 0;
   pointer-events: none;
   z-index: 50;
-  border: 2px solid rgba(34, 211, 238, 0.3);
+  border: 2px solid rgba(var(--glow-primary-rgb, 34, 211, 238), 0.35);
   clip-path: polygon(24px 0,
       calc(100% - 24px) 0,
       100% 24px,
@@ -1784,15 +1852,15 @@
       24px 100%,
       0 calc(100% - 24px),
       0 24px);
-  box-shadow: inset 0 0 20px rgba(34, 211, 238, 0.2);
+  box-shadow: inset 0 0 25px rgba(var(--glow-primary-rgb, 34, 211, 238), 0.18);
 }
 
 
 .hud-tab-active {
-  background: rgba(34, 211, 238, 0.1);
-  border: 1px solid rgba(34, 211, 238, 0.5);
+  background: rgba(var(--glow-primary-rgb, 34, 211, 238), 0.12);
+  border: 1px solid rgba(var(--glow-primary-rgb, 34, 211, 238), 0.55);
   border-radius: 12px;
-  box-shadow: inset 0 0 15px rgba(34, 211, 238, 0.2), 0 0 10px rgba(34, 211, 238, 0.2);
+  box-shadow: inset 0 0 15px rgba(var(--glow-primary-rgb, 34, 211, 238), 0.2), 0 0 12px rgba(var(--glow-primary-rgb, 34, 211, 238), 0.25);
 }
 
 .hud-tab-inactive {
@@ -1803,40 +1871,43 @@
 
 .hud-bubble-self {
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
-  background: rgba(34, 211, 238, 0.15);
+  background: rgba(var(--glow-primary-rgb, 34, 211, 238), 0.16);
   position: relative;
+  backdrop-filter: blur(8px);
 }
 
 .hud-bubble-self-border {
   position: absolute;
   inset: 0;
-  border: 1px solid rgba(34, 211, 238, 0.5);
+  border: 1px solid rgba(var(--glow-primary-rgb, 34, 211, 238), 0.5);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
 }
 
 .hud-bubble-other {
   clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
-  background: rgba(34, 211, 238, 0.05);
+  background: rgba(255, 255, 255, 0.04);
   position: relative;
+  backdrop-filter: blur(8px);
 }
 
 .hud-bubble-other-border {
   position: absolute;
   inset: 0;
-  border: 1px solid rgba(34, 211, 238, 0.3);
+  border: 1px solid rgba(var(--glow-primary-rgb, 34, 211, 238), 0.25);
   pointer-events: none;
   clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
 }
 
 .hud-input-wrapper {
   clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%, 0 12px);
-  background: rgba(34, 211, 238, 0.05);
+  background: rgba(var(--glow-primary-rgb, 34, 211, 238), 0.06);
   position: relative;
 }
 
 .hud-input-wrapper-border {
   position: absolute;
   inset: 0;
-  border: 1px solid rgba(34, 211, 238, 0.4);
+  border: 1px solid rgba(var(--glow-primary-rgb, 34, 211, 238), 0.35);
   pointer-events: none;
   clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%, 0 12px);
 }
