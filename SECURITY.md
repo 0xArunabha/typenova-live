@@ -118,7 +118,7 @@ TypeNova uses multiple complementary automated security systems:
 If you discover a security vulnerability within TypeNova, please report it responsibly:
 
 1. **Do not disclose the issue publicly** on GitHub issues, Discord, or social media.
-2. Open a **[GitHub Private Security Advisory](https://github.com/amimitaghosh99-alt/typenova-live/security/advisories/new)** under the **Security** tab of the repository. This enables private coordination and validation with maintainers prior to disclosure.
+2. Open a **[GitHub Private Security Advisory](https://github.com/0xArunabha/typenova-live/security/advisories/new)** under the **Security** tab of the repository. This enables private coordination and validation with maintainers prior to disclosure.
 3. **Include in your report:**
    * A clear summary of the vulnerability.
    * Step-by-step instructions or minimal proof-of-concept to reproduce.

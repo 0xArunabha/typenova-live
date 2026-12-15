@@ -133,7 +133,7 @@ export function Login() {
             </button>
           )}
           <a 
-            href="https://github.com/amimitaghosh99-alt/typenova-live" 
+            href="https://github.com/0xArunabha/typenova-live"
             target="_blank" 
             rel="noopener noreferrer"
             className="flex items-center gap-2 font-label-mono text-xs text-secondary-fixed hover:text-white transition-all border border-secondary-fixed/30 hover:border-secondary-fixed/60 px-3.5 py-1.5 rounded-full backdrop-blur-md bg-secondary-fixed/5 hover:bg-secondary-fixed/15 shadow-[0_0_15px_rgba(125,244,255,0.15)] group"
@@ -172,7 +172,7 @@ export function Login() {
                 <span>Install App</span>
               </button>
             )}
-            <a className="text-secondary-fixed hover:text-white transition-all duration-300 tracking-wide flex items-center gap-2 font-semibold text-xs" href="https://github.com/amimitaghosh99-alt/typenova-live" target="_blank" rel="noreferrer">
+            <a className="text-secondary-fixed hover:text-white transition-all duration-300 tracking-wide flex items-center gap-2 font-semibold text-xs" href="https://github.com/0xArunabha/typenova-live" target="_blank" rel="noreferrer">
               <span>★ Star on GitHub</span>
             </a>
           </nav>
@@ -359,7 +359,7 @@ export function Login() {
           </button>
           <a 
             className="text-secondary-fixed hover:text-white transition-colors flex items-center gap-1 font-medium" 
-            href="https://github.com/amimitaghosh99-alt/typenova-live" 
+            href="https://github.com/0xArunabha/typenova-live"
             target="_blank" 
             rel="noreferrer"
           >

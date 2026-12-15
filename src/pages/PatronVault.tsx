@@ -1972,7 +1972,7 @@ export const PatronVault: React.FC<PatronVaultProps> = ({
               <Heart size={14} className="text-rose-500 shrink-0" /> Every contribution keeps TypeNova independent and ad-free.
             </div>
             <div className="flex items-center gap-4">
-              <a href="https://github.com/amimitaghosh99-alt/typenova" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors flex items-center gap-1">
+              <a href="https://github.com/0xArunabha/typenova-live" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors flex items-center gap-1">
                 GitHub <ExternalLink size={12} />
               </a>
               <span>v3.0.1</span>

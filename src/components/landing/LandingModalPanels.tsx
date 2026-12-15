@@ -125,7 +125,7 @@ export function ContactPanel() {
         </a>
 
         <a
-          href="https://github.com/amimitaghosh99-alt/typenova-live/issues"
+          href="https://github.com/0xArunabha/typenova-live/issues"
           target="_blank"
           rel="noopener noreferrer"
           className="group flex items-center justify-between p-3.5 rounded-xl bg-white/[0.04] border border-white/10 hover:border-white/20 hover:bg-white/[0.08] transition-all duration-300"

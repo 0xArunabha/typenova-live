@@ -4,7 +4,7 @@
 **Status:** Approved & Living Document  
 **Target Release:** Production (Web & PWA)  
 **Author:** DeepMind / TypeNova Core Architecture Team  
-**Repository:** `https://github.com/amimitaghosh99-alt/typenova-live`
+**Repository:** `https://github.com/0xArunabha/typenova-live`
 
 ---
 

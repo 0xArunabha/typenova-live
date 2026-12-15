@@ -4,8 +4,8 @@
 
 ### *The Next-Gen Cybernetic Gamified Typing Platform*
 
-[![Version](https://img.shields.io/badge/version-3.2.0-cyan?style=for-the-badge&logo=rocket)](https://github.com/amimitaghosh99-alt/typenova-live/releases/tag/v3.2.0)
-[![CI](https://img.shields.io/github/actions/workflow/status/amimitaghosh99-alt/typenova-live/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/amimitaghosh99-alt/typenova-live/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-3.3.0-cyan?style=for-the-badge&logo=rocket)](https://github.com/0xArunabha/typenova-live/releases/tag/v3.3.0)
+[![CI](https://img.shields.io/github/actions/workflow/status/0xArunabha/typenova-live/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/0xArunabha/typenova-live/actions/workflows/ci.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-00f2fe?style=for-the-badge)](https://www.gnu.org/licenses/gpl-3.0)
 [![React 19](https://img.shields.io/badge/React-19.2.0-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -131,7 +131,7 @@ Combining **< 2ms mechanical input processing**, **3D CyberHands RPG progression
 
 ### 1. Clone the Repository
 ```bash
-git clone https://github.com/amimitaghosh99-alt/typenova-live.git
+git clone https://github.com/0xArunabha/typenova-live.git
 cd typenova-live
 ```
 
@@ -255,6 +255,6 @@ Anyone is free to run, study, modify, and redistribute this software. In accorda
 <div align="center">
 
 **Built with precision for the global typing community.**  
-⭐ *If you love TypeNova, give us a star on [GitHub](https://github.com/amimitaghosh99-alt/typenova-live)!*
+⭐ *If you love TypeNova, give us a star on [GitHub](https://github.com/0xArunabha/typenova-live)!*
 
 </div>

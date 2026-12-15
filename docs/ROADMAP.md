@@ -61,5 +61,5 @@ Welcome to the public **TypeNova Roadmap**! This document outlines past mileston
 ## 💡 Propose a Feature
 
 Have an idea for TypeNova? We want to hear from you!
-* Open a [**Feature Request on GitHub Discussions**](https://github.com/amimitaghosh99-alt/typenova-live/discussions).
+* Open a [**Feature Request on GitHub Discussions**](https://github.com/0xArunabha/typenova-live/discussions).
 * Join our community and vote on upcoming feature priorities!
