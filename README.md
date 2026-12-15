@@ -248,7 +248,16 @@ Check out our [**Contributing Guide**](CONTRIBUTING.md) to get started with pull
 
 TypeNova is 100% Free and Open Source software licensed under the **[GNU General Public License v3.0 or later (GPL-3.0-or-later)](LICENSE)**.
 
-Anyone is free to run, study, modify, and redistribute this software. In accordance with the GPLv3 copyleft terms, any derivative works or software incorporating TypeNova code must also be licensed under the GPLv3 and have their source code made publicly available.
+### What You Can Do
+* **Run, study, modify, and redistribute** TypeNova freely (for personal, educational, or commercial purposes).
+* **Self-host or modify privately** without publishing your changes, as long as you do not distribute or convey the modified software to others.
+
+### Your Obligations Under GPLv3 (When Distributing or Serving Builds)
+Because TypeNova is a client-side web application (SPA/PWA), **distributing builds or serving modified frontend JavaScript bundles to users' browsers constitutes conveyance under GPLv3** and triggers the following obligations:
+* **Copyleft (`GPL-3.0-or-later`):** Any derivative or combined work you distribute or convey that incorporates TypeNova code must be licensed as a whole under **GPL-3.0-or-later** (or GPLv3), with no additional restrictions (such as proprietary terms or DRM).
+* **Provide Corresponding Source:** You must make the complete **Corresponding Source** (including source code and build configuration/scripts) available to recipients under GPLv3 §6 (e.g., via a prominent link to your public fork/repository or downloadable source archive). *(Note: GPLv3 is not AGPLv3 — purely server-side backend code that is never conveyed to users does not trigger GPLv3 source disclosure, whereas modified client-side frontend code served to browsers does.)*
+* **Preserve Notices & Document Changes:** Retain all existing copyright and license notices, include a copy of the [`LICENSE`](LICENSE) file, and clearly mark any modified files with prominent change notices and dates (GPLv3 §5).
+* **No Warranty:** TypeNova is provided **"as is"**, without warranty or liability of any kind (GPLv3 §§15–16).
 
 ---
 
